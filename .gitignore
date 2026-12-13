@@ -1,0 +1,24 @@
+# Afhankelijkheden en bouwoutput
+node_modules/
+dist/
+
+# Logbestanden
+*.log
+npm-debug.log*
+
+# Lokaal: instellingen en persoonlijke mapjes
+.env
+.env.local
+*.local
+.vscode/
+.idea/
+.vs/
+
+# Besturingssysteem
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Gecompileerde firmware-artefacten
+*.bin
+*.elf

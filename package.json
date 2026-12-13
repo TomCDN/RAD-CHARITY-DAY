@@ -1,0 +1,33 @@
+{
+  "name": "christmas-10-seconds",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"node backend/server.js\" \"vite --host 127.0.0.1\"",
+    "start": "node backend/server.js",
+        "test": "node --test \"test/**/*.test.js\" \"esp32/firmware-test/*.test.js\"",
+        "test:firmware": "node --test \"esp32/firmware-test/*.test.js\"",
+        "test:firmware:build": "node esp32/firmware-test/check-build.js",
+            "test:firmware:build:2x": "g++ -std=c++17 -Wall -Wextra -Wpedantic -fsyntax-only -DARDUINO_ARCH_ESP32 -DCORE_VERSION_MAJOR=2 -I esp32/firmware-test esp32/firmware-test/compile_firmware.cpp",
+            "test:firmware:build:3x": "g++ -std=c++17 -Wall -Wextra -Wpedantic -fsyntax-only -DARDUINO_ARCH_ESP32 -DCORE_VERSION_MAJOR=3 -I esp32/firmware-test esp32/firmware-test/compile_firmware.cpp",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@serialport/parser-readline": "^13.0.0",
+    "express": "^5.1.0",
+    "serialport": "^13.0.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.12",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.2",
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.5",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  }
+}

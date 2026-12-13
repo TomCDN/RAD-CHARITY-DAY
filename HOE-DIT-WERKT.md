@@ -1,0 +1,542 @@
+# Hoe de code werkt
+
+Dit document legt uit wat de code nodig heeft om te werken: de onderdelen, de
+keten van een knopdruk tot de spelscore, en alle eisen per onderdeel.
+
+---
+
+## 1. De drie onderdelen
+
+```
+  ESP32-knoop                  Node-backend                 Browser
+ ┌──────────────┐            ┌──────────────┐            ┌──────────────┐
+ │  knop GPIO 4 │──USB──────▶│ serialport   │──WebSocket─▶│  React-app   │
+ │  LED         │  seriële  │  + ws        │            │  timerspel   │
+ │  firmware    │  regels    │              │            │              │
+ └──────────────┘            └──────────────┘            └──────────────┘
+        │                            │                           │
+   stuurt "BUTTON_PRESS"     herkent het bericht        start/stopt de
+   of "HEARTBEAT"            en stuurt het door          timer, berekent
+                                                       de score
+```
+
+De drie onderdelen hebben elk één taak, en ze praten via een heel eenvoudig
+protocol.
+
+**De ESP32 meet geen tijd.** Dat doet de browser met `performance.now()`. De
+kaart is alleen een draadloze knop. Dit is belangrijk, want de tijd tussen
+twee drukken moet zo nauwkeurig mogelijk worden gemeten en dat kan de
+browser beter dan een microcontroller met een trillende klok.
+
+---
+
+## 2. Het protocol
+
+Alles verloopt over één USB-serialepoort, als tekst, één bericht per regel.
+
+| Bericht | Wanneer | Betekenis |
+|---|---|---|
+| `HELLO` | één keer bij het opstarten | "hier ben ik, ik draai de juiste firmware" |
+| `HEARTBEAT` | elke 5 seconden | "ik leef nog" |
+| `BUTTON_PRESS` | bij elke geldige druk | "er is nu gedrukt" |
+
+### De regels zijn streng
+
+De backend ([backend/serial-protocol.js](backend/serial-protocol.js)) vergelijkt
+de regel **exact**:
+
+```js
+if (text === 'BUTTON_PRESS') return { type: 'button_press', ... };
+if (text === 'HELLO' || text === 'HEARTBEAT') return { type: 'protocol', ... };
+return { type: 'foreign', ... };
+```
+
+Daarom:
+
+- **`BUTTON_PRESSED` werkt niet** — alleen `BUTTON_PRESS` telt.
+- **Extra tekst op de regel werkt niet** — `BUTTON_PRESS (links)` is "vreemd".
+- **`HELLO` moet exact zo zijn**, ook geen spatie ervoor of erna.
+
+Dit is een bewuste keuze. Streng vergelijken betekent dat je nooit per ongeluk
+een knopdruk krijgt van een debugregel of een ander programma.
+
+### ANSI-kleurcodes worden weggehaald
+
+De `normalizeLine`-functie verwijdert kleurcodes (`\u001b[34m`) uit de regels.
+Sommige firmware print met ANSI-kleuren; die zouden anders als "vreemd" gelden.
+
+---
+
+## 3. Wat de backend doet met de regels
+
+De backend ([backend/serial-session.js](backend/serial-session.js)) houdt de
+status bij aan de hand van de inhoud van de regels — **niet** aan de hand van
+het feit dat de poort open is:
+
+```js
+if (type === 'protocol') {
+  // pas hier wordt de status 'connected'
+  if (this.status.status !== 'connected') {
+    this.setStatus('connected', 'ESP32 verbonden', serialPath);
+  }
+}
+```
+
+Dit is het belangrijkste verschil met de oude versie. Vroeger werd de status
+ meteen `connected` zodra de poort open ging. Daardoor kon het spel verbonden
+lijken terwijl er een compleet ander programma op de kaart draaide.
+
+Nu betekent "verbonden" echt: *de kaart praat ons protocol*.
+
+### Vreemde data
+
+Alles wat niet `HELLO`, `HEARTBEAT` of `BUTTON_PRESS` is, telt als "vreemd".
+De backend telt die regels en stuurt na de eerste en daarna elke 25e een
+waarschuwing:
+
+```js
+this.foreignLineCount += 1;
+if (this.foreignLineCount === 1 || this.foreignLineCount % 25 === 0) {
+  this.onBroadcast({
+    type: 'serial_warning',
+    message: `Onbekende data op de poort (${this.foreignLineCount}x): ...`
+  });
+}
+```
+
+In de interface zie je die regels rood in het log-paneel. Zo zie je meteen
+dat er bijvoorbeeld Meshtastic-firmware draait (`DEBUG | [NimbleBluetooth] ...`)
+in plaats van deze firmware.
+
+---
+
+## 4. De knop lezen
+
+### INPUT_PULLUP
+
+```cpp
+pinMode(BUTTON_PIN, INPUT_PULLUP);
+```
+
+De ESP32 heeft een interne pull-up-weerstand (ca. 10 kΩ) naar 3V3. De pin
+staat dus vanzelf op HIGH. Druk je de knop in, dan gaat de pin naar GND en
+wordt hij LOW.
+
+```
+   3V3
+    │
+    ├──[ 10 kΩ intern ]── GPIO 4
+    │                          │
+    │                       [ knop ]
+    │                          │
+   GND ─────────────────────────┘
+```
+
+Daarom is er **geen externe weerstand nodig** en is de aansluiting simpel:
+
+```
+ESP32 GPIO 4  ────[ knop ]────  GND
+```
+
+De knop is dus **actief LOW**: ingedrukt = LOW.
+
+### Debounce (ontratelen)
+
+Een echte knop maakt geen zuivere sprong: het contact trilt een paar
+milliseconden na. Zonder afhandeling levert één druk 3 tot 5 "drukken" op.
+
+De oplossing staat in [ButtonDebouncer.h](esp32/christmas_button/ButtonDebouncer.h).
+De regel is: **de stand pas accepteren als hij 35 ms onafgebroken hetzelfde is.**
+
+```cpp
+void update(bool activeRaw, uint32_t nowMs) {
+  if (activeRaw != rawActive_) {
+    rawActive_ = activeRaw;      // pin veranderde: timer opnieuw starten
+    changedAtMs_ = nowMs;
+    return;
+  }
+  if (rawActive_ == stableActive_) return;        // al stabiel
+  if (nowMs - changedAtMs_ < debounceMs_) return;  // nog niet lang genoeg
+
+  stableActive_ = rawActive_;    // nu is het een echte, stabiele stand
+  if (stableActive_) {
+    pressPending_ = true;        // en dus een echte druk
+  }
+}
+```
+
+Bij ratelcontacten wisselt de stand elke 5 ms. Het stabiliteitsvenster wordt
+steeds opnieuw gestart, dus er wordt **nooit** een druk geregistreerd. Pas
+als het contact rustig blijft, telt het.
+
+### Elke druk precies één keer
+
+```cpp
+if (button.consumePress()) {
+  Serial.println(protocol::MSG_BUTTON_PRESS);
+}
+```
+
+`consumePress()` geeft `true` terug als er een druk was en reset daarna meteen
+de vlag. Zonder die reset zou elke `loop()`-iteratie opnieuw dezelfde druk
+melden.
+
+### Geen spook-druk bij het opstarten
+
+```cpp
+button.begin(digitalRead(BUTTON_PIN) == LOW, DEBOUNCE_MS);
+```
+
+De debouncer start vanuit de **werkelijke** stand van de pin. Zou hij altijd
+starten met "niet ingedrukt", dan zou een knop die al ingedrukt is bij het
+opstarten direct als een druk worden gemeld — en het spel zou meteen
+beginnen te lopen.
+
+---
+
+## 5. De LED
+
+De LED is niet nodig voor het spel, maar wel handig:
+
+```cpp
+if (button.consumePress()) {
+  led.flash(now, LED_FEEDBACK_MS);   // 80 ms oplichten
+  Serial.println(protocol::MSG_BUTTON_PRESS);
+}
+```
+
+Zo kun je aan de kaart zien dat een druk is geregistreerd, zonder naar de
+laptop te kijken. Tijdens het flashen geeft `led.update()` de LED weer uit.
+
+---
+
+## 6. Het hartslag
+
+```cpp
+if (protocol::dueForHeartbeat(now, lastHeartbeatMs, HEARTBEAT_MS)) {
+  lastHeartbeatMs = now;
+  Serial.println(protocol::MSG_HEARTBEAT);
+}
+```
+
+Elke 5 seconden. Waarom is dat nodig?
+
+- De backend kan hiermee **bepalen dat de kaart leeft**. Een kaart die
+  gecrasht is of een USB-kabel die eruit is getrokken, stuurt opeens geen
+  hartslag meer.
+- Zonder hartslag zou de status na het uploaden lang op *"wachten op de
+  ESP32"* blijven staan, ook al werkt alles prima. De `HELLO` wordt namelijk
+  één keer gestuurd, bij het opstarten — en die kan je missen als de
+  backend pas later de poort opent.
+
+De vergelijking gebruikt `now - lastSent >= interval`. Dat is veilig, want
+`millis()` loopt na ~49 dagen over (dan is het verschil negatief). De
+`uint32_t`-berekening in C++ geeft daar automatisch het juiste resultaat.
+
+---
+
+## 7. De watchdog
+
+De interne task-watchdog herstart de chip als de firmware vastloopt. Handig,
+want een vastgelopen firmware betekent dat de knop niet meer werkt.
+
+De code moet werken met **Arduino ESP32 core 2.x én 3.x**, en die hebben een
+verschillende API:
+
+| | core 2.x (IDF 4.4) | core 3.x (IDF 5.3) |
+|---|---|---|
+| initialiseren | `esp_task_wdt_init(timeout, panic)` | `esp_task_wdt_init(config*)` |
+| timeout aanpassen | tweede `init()`-aanroep | `esp_task_wdt_reconfigure(config*)` |
+
+In core 3.x heeft de core de watchdog **al zelf** geïnitialiseerd; een
+tweede `esp_task_wdt_init()` levert dan `ESP_ERR_INVALID_STATE` op. Daarom
+kiest de code op basis van de versie:
+
+```cpp
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  esp_task_wdt_config_t config;
+  config.timeout_ms = WDT_TIMEOUT_S * 1000;
+  config.idle_core_mask = 0;
+  config.trigger_panic = true;
+  esp_task_wdt_reconfigure(&config);
+  esp_task_wdt_add(NULL);
+#else
+  esp_task_wdt_init(WDT_TIMEOUT_S, true);
+  esp_task_wdt_add(NULL);
+#endif
+```
+
+De velden worden **expliciet toegewezen** en niet met een designated
+initializer, want de Arduino-core compileert met **C++17** en designated
+initializers bestaan pas sinds C++20.
+
+---
+
+## 8. De browser
+
+De WebSocket-handler zit in een `useEffect` met lege dependencies. Zonder
+extra maatregel zou hij een **verouderde** `handleButton` vastpakken uit de
+allereerste render (waarin de status `READY` is). Dan zou de eerste druk de
+timer starten, maar de stopdruk niets doen.
+
+Daarom loopt de handler via een `useRef`:
+
+```tsx
+const handleButtonRef = useRef<() => void>(() => {});
+
+useEffect(() => {
+  handleButtonRef.current = handleButton;
+}, [handleButton]);
+
+// in de WebSocket-handler:
+if (message.type === 'button_press') handleButtonRef.current();
+```
+
+De `useRef` wordt bij elke render bijgewerkt, maar de WebSocket-handler
+gebruikt altijd de **actuele** versie. Dit was de echte bug in het spel:
+"hij verbindt wel maar doet niets".
+
+---
+
+## 8b. Het rad en de trekking
+
+Alle wiskunde rond het rad staat in [src/wheel-spin.ts](src/wheel-spin.ts).
+Die module gebruikt geen React en geen DOM, zodat de regels los te testen zijn
+in [test/wheel-spin.test.js](test/wheel-spin.test.js).
+
+### De winkans
+
+```ts
+P = clamp(100 - coefficient × afwijking, 5, 100)
+```
+
+De ondergrens van **5%** zorgt dat er altijd iets te winnen valt. Bij de
+standaardinstelling (`coefficient = 200`) is de kans 60% bij 0,20 seconde
+afwijking en 5% vanaf 0,475 seconde afwijking.
+
+### De trekking
+
+De uitkomst wordt bepaald **vóór** de animatie begint, met
+`crypto.getRandomValues()`. Dat is een cryptografische generator: de uitkomst
+is niet te voorspellen en niet te herhalen door een slimme speler.
+
+```ts
+const isWinner = decideWinner(exactChance);
+```
+
+De kans wordt met volledige nauwkeurigheid gebruikt; alleen de weergave wordt
+afgerond.
+
+### Het spinverloop
+
+Een rad dat elke keer exact hetzelfde afremt, verliest spanning. Daarom kiest
+elke trekking uit de `computeSpinPlan`:
+
+| Onderdeel | Variatie per trekking |
+|---|---|
+| Aantal omwentelingen | 4 tot en met 8 |
+| Remcurve (`cubic-bezier`) | 6 verschillende curves |
+| Duur | ±12% rond de ingestelde tijd |
+| Landing | willekeurig **binnen** het winnende vak |
+
+De landing ligt nooit op de grens tussen PRIJS en JAMMER: er blijft 15% van het
+vak als marge aan beide kanten. Daardoor staat de wijzer nooit twijfelend op
+de grens.
+
+De remcurve wordt per trekking in een CSS-variabele gezet:
+
+```tsx
+style={{
+  transform: `rotate(${wheelRotation}deg)`,
+  transitionDuration: `${spinDurationMs}ms`,
+  transitionTimingFunction: `cubic-bezier(${spinCurve.join(',')})`
+}}
+```
+
+### Het ratelgeluid
+
+Het rad ratelt tijdens het draaien. De momenten waarop dat hoort te gebeuren
+worden vooraf berekend met `buildTickSchedule`: het rad tikt bij elke tiende
+deel van een omwenteling. Omdat het rad steeds langzamer gaat, klinkt het
+ratelen eerst snel en daarna steeds trager — net als een echt rad.
+
+### De labels van het rad
+
+Bij een lage winkans is het vak PRIJS heel smal. Daar past de tekst niet dwars
+over de boog, dus dan draait `computeWheelLabels` het label **radiaal**: het loopt
+van het midden van het rad naar de rand toe.
+
+| Situatie | Richting van het label |
+|---|---|
+| breed vak | dwars over de boog |
+| smal vak | radiaal, van het midden naar de rand |
+
+Elk vak kiest zelf zijn richting. Zo blijft "PRIJS" ook bij 5% leesbaar, zonder
+dat het "JAMMER" er daardoor onleesbaar van wordt.
+
+---
+
+## 9. Wat er nodig is om het te laten werken
+
+### Voor de firmware
+
+| Eis | Waarom |
+|---|---|
+| Arduino IDE 2.x of 3.x | bouwen en uploaden |
+| Boardpakket **esp32 by Espressif Systems** | levert de compiler, `Arduino.h` en `esp_task_wdt.h` |
+| Board-keuze klopt | `ESP32 Dev Module` / `ESP32C3 Dev Module` / `ESP32S3 Dev Module` |
+| Knop aan GPIO 4, andere kant aan GND | de firmware leest `BUTTON_PIN` met `INPUT_PULLUP` |
+| Baudrate 115200 | moet overeenkomen met de backend |
+| **Geen externe libraries** | alles komt uit het boardpakket |
+
+### Voor de backend
+
+| Eis | Waarom |
+|---|---|
+| Node.js 20+ | `node --test` en `serialport` 13 |
+| `npm install` | levert `express`, `ws`, `serialport`, `@serialport/parser-readline` |
+| De app moet draaien | `npm start` op poort 3001 |
+| De browser moet op dezelfde pc draaien | de WebSocket gaat naar `location.host` |
+
+### De twee valkuilen
+
+**1. De USB-serialepoort kan door één programma tegelijk gebruikt worden.**
+De Arduino IDE Seriemonitor en de backend kunnen niet tegelijk op dezelfde
+COM-poort. Sluit de Seriemonitor voordat je `npm start` gebruikt.
+
+**2. Het bord moet gekozen zijn voordat je uploadt.** Met het verkeerde bord
+compileert het, maar past de firmware niet bij de chip.
+
+---
+
+## 9b. De drie hardware-valkuilen (uitgemeten)
+
+Deze drie dingen zorgen voor de meeste "de kaart doet niets"-klachten. Alle
+drie zijn op een echte kaart gemeten met een CH340-adapter.
+
+### A. De kaart mag geen UART-pinnen aanraken
+
+GPIO **1** is de TX-pin en GPIO **3** de RX-pin van UART0 — de poort waarmee
+de kaart met de backend praat. GPIO **2** is op de meeste DevKit-borden de
+LED.
+
+De zoekmodus zet die pinnen eerst ooit als `INPUT_PULLUP`. Daarmee trekt de
+firmware zichzelf de stekker eruit: de kaart stuurt dan **geen** `HELLO` en
+de backend ziet volledig niets. De scanlijst in
+[christmas_button.ino](esp32/christmas_button/christmas_button.ino) sluit
+deze pinnen daarom uit.
+
+Wil je toch een vaste pin gebruiken, controleer dan dat het **geen** UART-pin
+is.
+
+### B. Bij het openen van de poort staat de kaart in reset
+
+Als een programma de seriële poort opent, staan DTR en RTS standaard
+"geassert". Op een ESP32 betekent dat:
+
+| Lijn | Aangesloten op | Geassert betekent |
+|---|---|---|
+| DTR | IO0 | IO0 laag → **downloadmodus** (kaart is stil) |
+| RTS | EN | EN laag → **reset** (kaart draait niet) |
+
+De backend deed dus twee dingen verkeerd:
+
+- Bij het openen liet hij beide lijnen geassert → de kaart bleef in reset.
+- Bij een reset zette hij `dtr: true` (= IO0 laag) → de kaart startte in
+  downloadmodus in plaats van de applicatie, en bleef dus stil.
+
+Opgelost in [serial-session.js](backend/serial-session.js): direct na het
+openen worden beide lijnen gede-assert (`releaseDevice()`), en bij een reset
+blijft IO0 hoog (`dtr: false`).
+
+Dit is ook meetbaar: met DTR laag is de kaart **volledig stil** (0 bytes);
+met DTR hoog geeft hij het bootloader-log van 326 bytes.
+
+### C. Flashen kan alleen met de BOOT-knop
+
+De CH340 kan de chip wél resetten (via DTR/RTS), maar de ROM in
+downloadmodus reageert niet op de sync-handshake: er komt geen enkel byte
+antwoord, ook niet bij 9600 t/m 921600 baud.
+
+De kaart zit dus vast: de bootloader draait, maar de applicatie produceert
+geen output. Dat is te herkennen aan dit exacte beeld:
+
+```
+ets Jul 29 2019 12:21:46
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+...
+entry 0x400805b4
+```
+
+en daarna niets meer — geen `HELLO`, geen `HEARTBEAT`.
+
+Oplossing: flash met de **BOOT-knop**:
+
+1. Houd **BOOT** ingedrukt.
+2. Tik op **EN** (of haal de USB-kabel eruit en steek hem er weer in terwijl je
+   BOOT vasthoudt).
+3. Laat beide knoppen los.
+4. Klik op **Upload** in de Arduino IDE.
+
+De USB-kabel mag je tussentijds **niet** losmaken. Sluit de Seriemonitor
+ná het uploaden.
+
+---
+
+## 10. Controleren of het werkt
+
+### Stap 1: de firmware op de kaart
+
+Open de Seriemonitor op 115200 baud. Je moet zien:
+
+```
+HELLO
+HEARTBEAT
+HEARTBEAT
+...
+```
+
+Druk op de knop, dan verschijnt daartussen `BUTTON_PRESS`.
+
+Zie je `DEBUG | [NimbleBluetooth] ...`, dan draait er andere firmware. Upload
+opnieuw.
+
+### Stap 2: de backend
+
+Start de app en kies de COM-poort in **Instellingen → ESP32 / USB**. De status
+moet veranderen van *"wachten op de ESP32"* naar **"ESP32 verbonden"**.
+
+Het log-paneel toont de laatste regels met kleuren:
+
+| Kleur | Betekenis |
+|---|---|
+| groen | `BUTTON_PRESS` — de firmware draait correct |
+| goud | `HELLO` / `HEARTBEAT` — de kaart praat correct mee |
+| rood | onbekende data — er draait andere firmware |
+
+### Stap 3: het spel
+
+Druk op de knop: de timer loopt. Tel in je hoofd tot de doeltijd en druk
+opnieuw: het resultaat verschijnt.
+
+Blijft de status *"wachten"* staan, kijk dan in
+`http://127.0.0.1:3001/api/serial/diagnostics` wat er werkelijk over de poort
+komt.
+
+---
+
+## 11. De tests
+
+```powershell
+npm test                      # protocol, sessie, WebSocket-keten en het rad
+npm run test:firmware         # debounce, hartslag en pincontrole
+npm run test:firmware:build   # compileert de .ino voor core 2.x én 3.x
+```
+
+De firmwaretest gebruikt dezelfde headers als de firmware en draait zonder
+hardware. Zo is de logica controleerbaar zonder ESP32 in de buurt.
+
+Belangrijk: de native tests staan in `esp32/firmware-test/` en **niet** in de
+sketchmap. De Arduino IDE compileert elke submapping van een sketch als
+library — een `main()` of een eigen `Arduino.h` ín de sketchmap zou de build
+van de IDE breken.

@@ -34,10 +34,12 @@ import {
 import {
   buildReelPlan,
   closestToCenter,
+  pickReelCurve,
   reelBlocksForDuration,
   reelProgress,
   reelSequence,
-  winnerPosition
+  winnerPosition,
+  REEL_CURVES
 } from './reel';
 
 /*  Een label van een radvak, op de juiste plek en passend geschaald. */
@@ -192,6 +194,11 @@ export default function App() {
   const [reelOffset, setReelOffset] = useState(0);
   /*  Hoelang de rol doorgaat. */
   const [reelDurationMs, setReelDurationMs] = useState(6000);
+  /*
+   *  De remcurve van de rol. Die bepaalt hoe snel de woorden langs gaan en
+   *  hoe de rol afremt.
+   */
+  const [reelCurve, setReelCurve] = useState<readonly [number, number, number, number]>(REEL_CURVES[0]);
   /*  Is de rol zichtbaar? */
   const [reelVisible, setReelVisible] = useState(false);
   const [rounds, setRounds] = useState<Round[]>(readRounds);
@@ -383,6 +390,12 @@ export default function App() {
 
     const meting = measureReel();
 
+    /*
+     *  De curve bepaalt hoe de rol afremt. Elke trekking krijgt een eigen
+     *  curve, zodat de rol niet elke keer hetzelfde eruitziet.
+     */
+    const curve = pickReelCurve(defaultRandom);
+
     const blokken = reelBlocksForDuration({
       durationMs: reelDurationMs,
       itemWidth: meting.itemWidth,
@@ -390,6 +403,7 @@ export default function App() {
       itemCount: reelBase.length
     });
 
+    setReelCurve(curve);
     setReelItems(reelSequence(reelBase, blokken));
   }, [gameState, reelBase, reelDurationMs]);
 
@@ -416,7 +430,7 @@ export default function App() {
       winnerOffset: winnaarOffset,
       windowWidth: meting.windowWidth,
       durationMs: reelDurationMs,
-      random: defaultRandom
+      curve: reelCurve
     });
 
     const start = performance.now();

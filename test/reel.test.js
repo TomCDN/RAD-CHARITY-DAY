@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   REEL_CURVES,
+  REEL_SPEED_PX_PER_SEC,
   buildReelPlan,
   closestToCenter,
+  pickReelCurve,
   reelBlocksForDuration,
   reelEndOffset,
+  reelMinimumDistance,
   reelProgress,
   reelSequence,
   winnerPosition
@@ -30,6 +33,28 @@ const items = [
 ];
 
 const VENSTER = 560;
+
+test('elke trekking krijgt een eigen remcurve', () => {
+  const gebruikt = new Set();
+  for (let seed = 1; seed <= 40; seed += 1) {
+    gebruikt.add(pickReelCurve(seededRandom(seed)).join());
+  }
+  assert.ok(gebruikt.size > 1, 'de rol remt altijd hetzelfde af');
+});
+
+test('de gekozen curve komt uit de lijst', () => {
+  const curve = pickReelCurve(seededRandom(3));
+  assert.ok(REEL_CURVES.some((item) => item.join() === curve.join()), 'onbekende remcurve');
+});
+
+test('de gekozen curve is nooit buiten de lijst', () => {
+  /*  Ook bij een randombron die net buiten het bereik valt. */
+  const teHoog = pickReelCurve(() => 0.999999);
+  const teLaag = pickReelCurve(() => 0);
+
+  assert.ok(REEL_CURVES.some((item) => item.join() === teHoog.join()), 'onbekende remcurve');
+  assert.ok(REEL_CURVES.some((item) => item.join() === teLaag.join()), 'onbekende remcurve');
+});
 
 test('de rol bevat minstens acht blokken met prijzen', () => {
   const rij = reelSequence(items);
@@ -258,6 +283,53 @@ test('de rol kruipt in de laatste seconden', () => {
     const eind = reelProgress(1, curve);
     assert.ok(eind - begin < 0.3, `de rol legt nog ${Math.round((eind - begin) * 100)}% af in het laatste kwart`);
   }
+});
+
+test('de rol begint meteen op volle snelheid', () => {
+  /*
+   *  Dit was de klacht: de rol moest lang duren, maar de woorden moesten
+   *  sneller langs. De curve begint daarom vlak: bij het begin gaat hij
+   *  meteen door, in plaats van langzaam op te bouwen.
+   */
+  for (const curve of REEL_CURVES) {
+    /*
+     *  Na een vijfde van de tijd moet er al flink wat van de weg afgelegd
+     *  zijn. Bij een curve die langzaam opbouwt is dat veel minder.
+     */
+    const voortgang = reelProgress(0.2, curve);
+    assert.ok(voortgang > 0.15, `de rol is na een vijfde pas ${Math.round(voortgang * 100)}% ver`);
+  }
+});
+
+test('de rol houdt een constante snelheid vast in het midden', () => {
+  /*
+   *  Tussen een kwart en driekwart moet de rol flink doorrollen. Dat is
+   *  het deel waarin de woorden snel langs gaan.
+   */
+  for (const curve of REEL_CURVES) {
+    const kwart = reelProgress(0.25, curve);
+    const driekwart = reelProgress(0.75, curve);
+    assert.ok(driekwart - kwart > 0.4, `de rol rolt maar ${Math.round((driekwart - kwart) * 100)}% door in het midden`);
+  }
+});
+
+test('de afstand van de rol hangt af van de duur', () => {
+  const kort = reelMinimumDistance(5000);
+  const lang = reelMinimumDistance(20000);
+
+  assert.ok(lang > kort * 3, 'een langere rol legt niet verder af');
+});
+
+test('de rol haalt ruim de helft van de topsnelheid', () => {
+  /*
+   *  De rol remt af, dus hij haalt niet de volle snelheid. Gemiddeld moet
+   *  hij wel meer dan de helft halen, anders schuurt hij niet echt.
+   */
+  const afstand = reelMinimumDistance(10000);
+  const maximum = (10000 / 1000) * REEL_SPEED_PX_PER_SEC;
+
+  assert.ok(afstand <= maximum, `de rol legt ${Math.round(afstand)} af, meer dan ${maximum}`);
+  assert.ok(afstand > maximum * 0.5, `de rol legt maar ${Math.round(afstand)} af`);
 });
 
 test('een langere rol heeft meer blokken nodig', () => {

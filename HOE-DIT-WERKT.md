@@ -466,11 +466,11 @@ komt in het laatste blok, zodat de rol nog kan doorschuiven.
 Hoeveel blokken nodig zijn, rekent `reelBlocksForDuration` uit:
 
 ```
-afstand = (duur in seconden × 520 px/s) + breedte van het venster
+afstand = (duur in seconden × 900 px/s × 0,7) + breedte van het venster
 ```
 
-Bij 10 seconden en een venster van 680px moet de rol dus ruim 5900px afleggen.
-Met drie prijzen van 300px zijn dat acht blokken van drie namen, plus de
+Bij 20 seconden en een venster van 680px moet de rol dus ruim 12000px afleggen.
+Met drie prijzen van 300px zijn dat veertien blokken van drie namen, plus de
 aanloop. Zo schuurt de rol netjes lang door, hoeveel prijzen je ook instelt.
 
 De rol stopt precies op de winnende prijs. Dat wordt berekend in
@@ -484,16 +484,34 @@ De breedtes komen uit de browser, want ze hangen af van de schermgrootte. Daarom
 staat de rol altijd in de DOM, ook als hij onzichtbaar is: anders kunnen we de
 breedtes niet meten en zou de rol op de verkeerde plek stoppen.
 
-### Het afremmen
+### Snel begin, lang doorgaan, pas op het einde afremmen
 
-De rol remt af met een cubic-bezier, net als het rad. De y-waarden van de
-curves blijven bewust laag: met een hoge y-waarde is bijna de helft van de
-beweging al voorbij na een kwart van de tijd, en dan voelt de rol sneller
-aan dan hij is. Met de huidige curves is er na een kwart ongeveer de helft
-afgelegd, en kruipt de rol in het laatste kwart nog nauwelijks door.
+De rol moet twee dingen tegelijk doen: lang duren, en de woorden snel langs
+laten gaan. Dat vraagt om een bijzondere remcurve.
 
-Er zijn acht curves, en elke trekking kiest er een andere. Zo ziet de rol
-niet elke keer hetzelfde uit.
+De curves hebben daarom allemaal een vlak begin (`y1` ≈ `x1`): de rol gaat
+meteen door, in plaats van langzaam op te bouwen. Aan het eind loopt de curve
+flink terug (`y2` ruim onder 1): dat is de rem, waarmee de rol landt.
+
+De snelheid door de rol heen, gemeten in pixels per seconde:
+
+| Moment | Snelheid |
+|---|---|
+| begin | 790 px/s, en bouwt snel op |
+| eerste helft | rond 1000 px/s |
+| laatste helft | bouwt af naar 0 px/s |
+
+Zo schuurt de rol de hele tijd op volle snelheid en komt hij pas in de
+laatste seconden tot stilstand. Met een curve die meteen al sterk afremt
+voelde de rol kort aan, hoe lang de duur ook was.
+
+Er zijn acht curves, en elke trekking kiest er een andere met
+`pickReelCurve`. Zo ziet de rol niet elke keer hetzelfde uit.
+
+De topsnelheid is `REEL_SPEED_PX_PER_SEC` (900 px/s, ongeveer drie namen per
+seconde). Omdat de rol afremt, haalt hij die snelheid niet de hele tijd:
+gemiddeld `REEL_MIN_AVERAGE_FACTOR` (0,7). Dat is waarom de rij zo lang
+moet zijn om de hele tijd te kunnen scrollen.
 
 ### Je ziet de uitkomst pas als de rol stopt
 

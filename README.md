@@ -103,6 +103,10 @@ standaard 10). De rij wordt automatisch genoeg herhaald om die hele tijd te
 vullen, ongeacht hoeveel prijzen je hebt ingesteld. Een goud lijntje in het
 midden van de rol laat zien waar hij stilstaat.
 
+De rol gaat meteen door en schuurt de hele tijd op volle snelheid (ongeveer
+drie prijsnamen per seconde). Pas in de laatste seconden remt hij af en komt
+hij tot stilstand. Zo duurt de rol lang, terwijl de woorden snel langs gaan.
+
 In Instellingen → **Prijzen** bepaal je zelf welke prijzen er zijn:
 
 - **+ Prijs toevoegen** zet een nieuwe prijs neer; de naam typen doe je zelf.
@@ -269,7 +273,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 156 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
+npm test                 # 163 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

@@ -358,6 +358,8 @@ Tijdens het draaien is de uitkomst niet te zien: de rol verschijnt pas als het r
 
 Een goud lijntje in het midden van de rol laat zien waar hij stilstaat.
 
+De rol gaat meteen door en schuurt de hele tijd op volle snelheid (ongeveer drie prijsnamen per seconde). Pas in de laatste seconden remt hij af en komt hij tot stilstand. Zo duurt de rol lang, terwijl de woorden snel langs gaan.
+
 Heb je niet gewonnen, dan draait de rol niet en krijg je meteen JAMMER.
 
 ## 10. De app online zetten (Vercel)

@@ -22,21 +22,38 @@ export type ReelPlan = {
  *  De remcurves van de rol. De rol moet er niet altijd hetzelfde uitzien,
  *  dus elke trekking kiest een eigen curve.
  *
- *  De y-waarden blijven bewust laag: met een hoge y-waarde is het meeste
- *  van de beweging al voorbij na een kwart van de tijd, en voelt de rol
- *  sneller aan dan hij is. Met deze curves loopt de rol rustig door en komt
- *  hij pas op het einde echt tot stilstand.
+ *  De curves hebben allemaal een vlak begin (y1 ≈ x1): de rol begint meteen
+ *  op volle snelheid, zodat de woorden snel langs gaan. Aan het einde loopt
+ *  de curve flink terug (y2 ruim onder 1): dat is de rem, waarmee de rol
+ *  landt.
+ *
+ *  Met een vlak begin is na een kwart van de tijd al ongeveer een derde
+ *  van de weg afgelegd, en blijft de rol daarna netjes doorrollen tot hij
+ *  in de laatste seconden afremt.
  */
 export const REEL_CURVES: readonly (readonly [number, number, number, number])[] = [
-  [0.25, 0.45, 0.35, 1],
-  [0.2, 0.5, 0.3, 1],
-  [0.3, 0.35, 0.4, 1],
-  [0.35, 0.25, 0.4, 1],
-  [0.28, 0.4, 0.32, 1],
-  [0.32, 0.3, 0.45, 1],
-  [0.4, 0.2, 0.45, 1],
-  [0.38, 0.28, 0.42, 1]
+  [0.4, 0.45, 0.6, 1],
+  [0.45, 0.5, 0.62, 1],
+  [0.35, 0.4, 0.58, 1],
+  [0.5, 0.55, 0.65, 1],
+  [0.42, 0.48, 0.63, 1],
+  [0.38, 0.42, 0.56, 1],
+  [0.48, 0.52, 0.68, 1],
+  [0.32, 0.36, 0.54, 1]
 ];
+
+/*
+ *  Kiest een remcurve voor de rol.
+ *
+ *  Elke trekking krijgt een eigen curve, zodat de rol niet elke keer hetzelfde
+ *  eruitziet.
+ */
+export function pickReelCurve(
+  random: () => number = Math.random
+): readonly [number, number, number, number] {
+  const index = Math.min(REEL_CURVES.length - 1, Math.max(0, Math.floor(random() * REEL_CURVES.length)));
+  return REEL_CURVES[index];
+}
 
 /*
  *  Het onderdeel van een cubic-bezier op een gegeven parameter t.
@@ -94,11 +111,15 @@ export function reelEndOffset(options: {
 
 /*
  *  Maakt het volledige plan voor de rol.
+ *
+ *  De curve kan meegegeven worden. Die is al gekozen toen de rij werd
+ *  samengesteld, want die bepaalt hoeveel de rol aflegt in de gegeven tijd.
  */
 export function buildReelPlan(options: {
   winnerOffset: number;
   windowWidth: number;
   durationMs: number;
+  curve?: readonly [number, number, number, number];
   random?: () => number;
 }): ReelPlan {
   const random = options.random ?? Math.random;
@@ -107,7 +128,7 @@ export function buildReelPlan(options: {
     return { items: [], durationMs: 0, endOffset: 0, curve: REEL_CURVES[0] };
   }
 
-  const curveIndex = Math.min(REEL_CURVES.length - 1, Math.floor(random() * REEL_CURVES.length));
+  const curve = options.curve ?? pickReelCurve(random);
 
   return {
     items: [],
@@ -116,7 +137,7 @@ export function buildReelPlan(options: {
       winnerOffset: options.winnerOffset,
       windowWidth: options.windowWidth
     }),
-    curve: REEL_CURVES[curveIndex]
+    curve
   };
 }
 
@@ -125,8 +146,22 @@ export function buildReelPlan(options: {
  *
  *  De rol schuurt met deze snelheid door de namen. De duur bepaalt daarmee
  *  hoeveel prijzen er voorbijkomen: een langere rol toont meer namen.
+ *
+ *  Dit is de snelheid in het rechte deel van de rol. Hij is gekozen op
+ *  ongeveer drie namen per seconde: snel genoeg om echt te scrollen,
+ *  maar de woorden blijven leesbaar.
  */
-export const REEL_SPEED_PX_PER_SEC = 520;
+export const REEL_SPEED_PX_PER_SEC = 900;
+
+/*
+ *  Het deel van de topsnelheid dat de rol gemiddeld moet halen.
+ *
+ *  De rol remt af, dus hij is niet de hele tijd even snel. Dit getal geeft
+ *  aan hoe snel hij gemiddeld moet zijn om echt te voelen alsof hij
+ *  schuurt. De curve zorgt ervoor dat hij in het midden zelfs nog sneller
+ *  is dan dit gemiddelde.
+ */
+export const REEL_MIN_AVERAGE_FACTOR = 0.7;
 
 /*
  *  Het aantal blokken dat de rol nodig heeft voor een gegeven duur.
@@ -152,11 +187,11 @@ export function reelBlocksForDuration(options: {
   if (itemWidth <= 0 || windowWidth <= 0) return 8;
 
   /*
-   *  De afstand die de rol aflegt in de gegeven tijd, plus het venster zelf:
-   *  de rol moet het venster volledig voorbijschuiven.
+   *  De afstand die de rol nodig heeft om in de gegeven tijd snel genoeg
+   *  te schuuren, plus het venster zelf: de rol moet het venster volledig
+   *  voorbijschuiven.
    */
-  const distance = (durationMs / 1000) * REEL_SPEED_PX_PER_SEC;
-  const nodig = distance + windowWidth;
+  const nodig = reelMinimumDistance(durationMs) + windowWidth;
 
   const namen = Math.ceil(nodig / itemWidth);
   const blokken = Math.ceil(namen / itemCount);
@@ -165,6 +200,18 @@ export function reelBlocksForDuration(options: {
    *  Minstens twee blokken, zodat de winnaar niet meteen al in beeld is.
    */
   return Math.max(2, Math.min(blokken, 200));
+}
+
+/*
+ *  De afstand die de rol minimaal moet afleggen in de gegeven tijd.
+ *
+ *  Wil je dat de rol lang duurt én dat de woorden snel langs gaan, dan moet
+ *  hij genoeg weg afleggen. Hij remt onderweg af, dus hij haalt niet de
+ *  volle snelheid: gemiddeld moet hij `REEL_MIN_AVERAGE_FACTOR` van de
+ *  topsnelheid halen.
+ */
+export function reelMinimumDistance(durationMs: number): number {
+  return (durationMs / 1000) * REEL_SPEED_PX_PER_SEC * REEL_MIN_AVERAGE_FACTOR;
 }
 
 /*

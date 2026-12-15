@@ -13,6 +13,14 @@ export const MIN_WIN_CHANCE = 5;
 export const MAX_WIN_CHANCE = 100;
 
 /*
+ *  Het aantal stukjes waarover het rad wordt verdeeld. Meer stukjes betekent
+ *  een fijnere verdeling van PRIJS en JAMMER.
+ */
+export const MIN_SEGMENT_COUNT = 8;
+export const MAX_SEGMENT_COUNT = 24;
+export const DEFAULT_SEGMENT_COUNT = 16;
+
+/*
  *  Remcurves voor het rad. Alle control points liggen tussen 0 en 1, zodat
  *  het rad nooit voorbij zijn eindstand doorschiet. Elke trekking kiest een
  *  eigen curve, waardoor het afremmen niet steeds hetzelfde voelt.
@@ -35,6 +43,46 @@ const MAX_TICKS = 70;
  *  wijzer nooit precies op een grens tussen PRIJS en JAMMER terecht.
  */
 const EDGE_MARGIN_RATIO = 0.15;
+
+/*
+ *  De gewenste lengte van een run, in stukjes. Met runs van ongeveer drie
+ *  stukjes ziet het rad eruit als een klassiek prijsrad met meerdere vakken,
+ *  maar blijft er voldoende ruimte over om elk vak te labelen.
+ */
+const TARGET_RUN_LENGTH = 3;
+
+export type SegmentKind = 'prize' | 'jammer';
+
+export type WheelSegment = {
+  /*  De positie van het stukje in het rad, vanaf 0. */
+  index: number;
+  kind: SegmentKind;
+  /*  De hoek in graden waarmee het stukje begint. */
+  startAngle: number;
+  /*  De hoek in graden waarmee het stukje eindigt. */
+  endAngle: number;
+  /*  De grootte van het stukje in graden. */
+  sweep: number;
+  /*  De run waarin dit stukje ligt. */
+  runIndex: number;
+};
+
+export type WheelRun = {
+  index: number;
+  kind: SegmentKind;
+  startAngle: number;
+  endAngle: number;
+  sweep: number;
+  segments: WheelSegment[];
+};
+
+export type Wheel = {
+  segments: WheelSegment[];
+  runs: WheelRun[];
+  /*  Het aantal stukjes van elke soort. */
+  prizeCount: number;
+  jammerCount: number;
+};
 
 export type SpinPlan = {
   /*  De hoek in graden waarop de wijzer stopt, gemeten in het lokale rad. */
@@ -91,28 +139,157 @@ export function pickEasing(random: RandomSource = defaultRandom): EasingCurve {
 }
 
 /*
- *  De plek waar het rad stopt. Het winnende vak loopt van `start` tot `end`
- *  in graden, met 0 degraad aan de bovenkant en met de klok mee.
+ *  Verdeelt het rad in kleinere stukjes.
  *
- *  De landing ligt willekeurig binnen het vak, maar niet op de rand. Zo ziet
- *  elke trekking er anders uit en blijft de uitkomst gegarandeerd het vak dat
- *  daadwerkelijk gewonnen is.
+ *  Het rad bestaat uit een aantal runs: stukjes van dezelfde soort die naast
+ *  elkaar liggen. De verhouding tussen het aantal PRIJS- en JAMMER-stukjes
+ *  komt exact overeen met de winkans. Daardoor blijft de kans op een prijs
+ *  gelijk aan wat de speler te horen krijgt, en ziet het rad er toch
+ *  onderbroken uit in plaats van als twee grote sectoren.
+ */
+export function buildWheel(options: {
+  prizePercent: number;
+  segmentCount?: number;
+  random?: RandomSource;
+}): Wheel {
+  const random = options.random ?? defaultRandom;
+  const total = clamp(Math.round(options.segmentCount ?? DEFAULT_SEGMENT_COUNT), MIN_SEGMENT_COUNT, MAX_SEGMENT_COUNT);
+  const prizePercent = clamp(options.prizePercent, 0, MAX_WIN_CHANCE);
+
+  /*
+   *  Het aantal stukjes van elke soort. We sturen af op het exacte percentage
+   *  door de rest over de grootste soort te verdelen.
+   */
+  const exactPrize = (total * prizePercent) / 100;
+  let prizeCount = Math.round(exactPrize);
+  let jammerCount = total - prizeCount;
+
+  /*  Zorg dat beide soorten minstens één stukje krijgen, zolang de kans dat toelaat. */
+  if (prizeCount === 0 && prizePercent > 0) {
+    prizeCount = 1;
+    jammerCount = total - 1;
+  }
+  if (jammerCount === 0 && prizePercent < 100) {
+    jammerCount = 1;
+    prizeCount = total - 1;
+  }
+
+  /*
+   *  Het aantal runs per soort. Een run is een groep stukjes van dezelfde
+   *  soort die naast elkaar liggen. Met ongeveer drie stukjes per run ziet het
+   *  rad eruit als een klassiek prijsrad, maar blijft elk vak groot genoeg
+   *  om een label te dragen.
+   */
+  const runCountFor = (count: number) => clamp(Math.round(count / TARGET_RUN_LENGTH), 1, count);
+  const prizeRuns = runCountFor(prizeCount);
+  const jammerRuns = runCountFor(jammerCount);
+
+  /*  Verdeel de stukjes over de runs: eerst gelijk, daarna de rest één voor één. */
+  const splitLengths = (count: number, runCount: number) => {
+    const perRun = Math.floor(count / runCount);
+    const remainder = count % runCount;
+    return Array.from({ length: runCount }, (_, i) => perRun + (i < remainder ? 1 : 0));
+  };
+
+  const lengthsByKind: Record<SegmentKind, number[]> = {
+    prize: splitLengths(prizeCount, prizeRuns),
+    jammer: splitLengths(jammerCount, jammerRuns)
+  };
+
+  /*
+   *  Schuif de soorten door elkaar heen, zodat PRIJS en JAMMER elkaar
+   *  afwisselen in plaats van in twee blokken bij elkaar te liggen.
+   */
+  const order: SegmentKind[] = [];
+  const queues: Record<SegmentKind, SegmentKind[]> = {
+    prize: Array.from({ length: prizeRuns }, () => 'prize'),
+    jammer: Array.from({ length: jammerRuns }, () => 'jammer')
+  };
+  while (queues.prize.length > 0 || queues.jammer.length > 0) {
+    if (queues.prize.length > 0) order.push(queues.prize.pop() as SegmentKind);
+    if (queues.jammer.length > 0) order.push(queues.jammer.pop() as SegmentKind);
+  }
+
+  /*  Leg de runs in die volgorde over het rad. */
+  const runs: WheelRun[] = [];
+  const cursor: Record<SegmentKind, number> = { prize: 0, jammer: 0 };
+  let angle = 0;
+
+  for (const kind of order) {
+    const lengths = lengthsByKind[kind];
+    const length = lengths[cursor[kind]] ?? 1;
+    cursor[kind] += 1;
+
+    const sweep = (length / total) * 360;
+    const segments: WheelSegment[] = Array.from({ length }, (_, i) => ({
+      index: 0,
+      kind,
+      startAngle: angle + (i * sweep) / length,
+      endAngle: angle + ((i + 1) * sweep) / length,
+      sweep: sweep / length,
+      runIndex: runs.length
+    }));
+
+    runs.push({
+      index: runs.length,
+      kind,
+      startAngle: angle,
+      endAngle: angle + sweep,
+      sweep,
+      segments
+    });
+
+    angle += sweep;
+  }
+
+  /*  Nummer de stukjes oplopend. */
+  const segments: WheelSegment[] = [];
+  for (const run of runs) {
+    for (const segment of run.segments) {
+      segments.push({ ...segment, index: segments.length, runIndex: run.index });
+    }
+  }
+
+  return {
+    segments,
+    runs,
+    prizeCount,
+    jammerCount
+  };
+}
+
+/*
+ *  De plek waar het rad stopt.
+ *
+ *  De landing ligt willekeurig binnen een stukje van de juiste soort, maar
+ *  nooit op de rand. Zo ziet elke trekking er anders uit en blijft de
+ *  uitkomst gegarandeerd het vak dat daadwerkelijk gewonnen is.
  */
 export function landingAngle(options: {
   isWinner: boolean;
   prizePercent: number;
+  segmentCount?: number;
   random?: RandomSource;
 }): number {
   const random = options.random ?? defaultRandom;
-  const prizeSweep = clamp(options.prizePercent, 0, 100) * 3.6;
-  const start = options.isWinner ? 0 : prizeSweep;
-  const end = options.isWinner ? prizeSweep : 360;
-  const size = end - start;
+  const wheel = buildWheel({
+    prizePercent: options.prizePercent,
+    segmentCount: options.segmentCount,
+    random
+  });
 
-  if (size <= 0.5) return (start + end) / 2;
+  const kind: SegmentKind = options.isWinner ? 'prize' : 'jammer';
+  const candidates = wheel.segments.filter((segment) => segment.kind === kind);
 
-  const margin = size * EDGE_MARGIN_RATIO;
-  return start + margin + random() * (size - 2 * margin);
+  if (candidates.length === 0) {
+    const start = options.isWinner ? 0 : wheel.runs.find((run) => run.kind === 'jammer')?.startAngle ?? 0;
+    return start + 90;
+  }
+
+  const chosen = candidates[Math.floor(random() * candidates.length) % candidates.length];
+  const margin = chosen.sweep * EDGE_MARGIN_RATIO;
+
+  return chosen.startAngle + margin + random() * (chosen.sweep - 2 * margin);
 }
 
 /*  Het onderdeel van een cubic-bezier op een gegeven parameter t. */
@@ -180,12 +357,14 @@ export function computeSpinPlan(options: {
   prizePercent: number;
   currentRotation: number;
   baseDurationMs: number;
+  segmentCount?: number;
   random?: RandomSource;
 }): SpinPlan {
   const random = options.random ?? defaultRandom;
   const landing = landingAngle({
     isWinner: options.isWinner,
     prizePercent: options.prizePercent,
+    segmentCount: options.segmentCount,
     random
   });
 
@@ -215,6 +394,18 @@ export function computeSpinPlan(options: {
  */
 export function pointerAngle(rotation: number): number {
   return (((360 - (rotation % 360)) % 360) + 360) % 360;
+}
+
+/*
+ *  In welk stukje staat de wijzer bij een gegeven rotatie?
+ *  Geeft null terug als de hoek net op een grens tussen twee stukjes ligt.
+ */
+export function segmentAtAngle(wheel: Wheel, angle: number): WheelSegment | null {
+  const normalized = ((angle % 360) + 360) % 360;
+  for (const segment of wheel.segments) {
+    if (normalized >= segment.startAngle && normalized < segment.endAngle) return segment;
+  }
+  return null;
 }
 
 /*
@@ -258,20 +449,28 @@ function textWidthPerFontSize(label: string) {
 }
 
 /*
- *  Past het label dwars over de boog van het vak?
+ *  De breedte van een rechte tekststuk over de boog van een vak.
  *
- *  De marge zorgt dat de rechte tekst niet netjes tegen de rand van het vak
- *  aan ligt: op een gebogen vak steekt een rechte tekst anders toch een
- *  stukje uit.
+ *  De tekst is rechtop gezet op een cirkel. Op een gebogen vak steekt een
+ *  rechte tekst daarom altijd een stukje uit. Daarom rekenen we met de
+ *  koorde (de rechte lijn tussen twee punten op de cirkel) en niet met de
+ *  booglengte.
  */
-function fitsTangential(sweep: number, label: string) {
-  const arcLength = (sweep * Math.PI) / 180 * BASE_RADIUS;
-  return textWidthPerFontSize(label) * MAX_FONT_SIZE <= arcLength * 0.9;
+function chordWidth(sweep: number, radius: number) {
+  return 2 * radius * Math.sin((Math.abs(sweep) * Math.PI) / 360);
 }
 
 /*
- *  Legt één label neer. De richting wordt al door de caller bepaald, zodat
- *  beide labels van het rad dezelfde stijl hebben.
+ *  Past het label dwars over het vak?
+ *
+ *  Dat is alleen zo als er ook echt een leesbare lettergrootte in past.
+ */
+function fitsTangential(sweep: number, label: string) {
+  return textWidthPerFontSize(label) * MIN_FONT_SIZE <= chordWidth(sweep, BASE_RADIUS) * 0.92;
+}
+
+/*
+ *  Legt één label neer. De richting wordt al door de caller bepaald.
  */
 function layoutLabel(options: {
   startAngle: number;
@@ -283,14 +482,20 @@ function layoutLabel(options: {
   const middle = (options.startAngle + options.endAngle) / 2;
 
   if (options.orientation === 'tangential') {
-    const arcLength = (sweep * Math.PI) / 180 * BASE_RADIUS;
-    const fontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, arcLength / textWidthPerFontSize(options.label)));
+    const available = chordWidth(sweep, BASE_RADIUS) * 0.92;
+    const fontSize = Math.max(
+      MIN_FONT_SIZE,
+      Math.min(MAX_FONT_SIZE, available / textWidthPerFontSize(options.label))
+    );
     return { angle: middle, radius: BASE_RADIUS, fontSize, orientation: 'tangential' };
   }
 
   /*  Radiaal: het label loopt van het midden naar de rand. */
   const available = OUTER_RADIUS - HUB_RADIUS;
-  const fontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, available / textWidthPerFontSize(options.label)));
+  const fontSize = Math.max(
+    MIN_FONT_SIZE,
+    Math.min(MAX_FONT_SIZE, available / textWidthPerFontSize(options.label))
+  );
   return {
     angle: middle,
     radius: HUB_RADIUS + available / 2,
@@ -300,32 +505,40 @@ function layoutLabel(options: {
 }
 
 /*
- *  Bepaalt de labels van beide vakken.
+ *  Bepaalt de labels van beide soorten vakken.
  *
- *  Elk vak kiest zelf zijn richting. Een breed vak krijgt de tekst dwars over
- *  de boog; een smal vak krijgt de tekst radiaal, omdat er dan simpelweg
- *  geen ruimte is om dwars te schrijven.
+ *  Met kleine stukjes past de tekst niet in elk stukje. Daarom krijgt elke
+ *  *run* — een groep stukjes van dezelfde soort — één label. Zo blijft het
+ *  rad overzichtelijk en is de tekst goed leesbaar.
  */
-export function computeWheelLabels(prizePercent: number): { prize: SegmentText; jammer: SegmentText } {
-  const prizeSweep = clamp(prizePercent, 0, 100) * 3.6;
-  const jammerSweep = 360 - prizeSweep;
+export function computeWheelLabels(wheel: Wheel): { prize: SegmentText; jammer: SegmentText } {
+  const largestRun = (kind: SegmentKind) =>
+    wheel.runs.filter((run) => run.kind === kind).reduce<WheelRun | null>(
+      (best, run) => (best === null || run.sweep > best.sweep ? run : best),
+      null
+    );
 
-  const orientationFor = (sweep: number, label: string): TextOrientation =>
-    fitsTangential(sweep, label) ? 'tangential' : 'radial';
+  const prizeRun = largestRun('prize');
+  const jammerRun = largestRun('jammer');
+
+  const labelFor = (run: WheelRun | null, label: string): SegmentText => {
+    if (run === null) {
+      return { angle: 180, radius: BASE_RADIUS, fontSize: MAX_FONT_SIZE, orientation: 'tangential' };
+    }
+
+    const middle = (run.startAngle + run.endAngle) / 2;
+    const orientation: TextOrientation = fitsTangential(run.sweep, label) ? 'tangential' : 'radial';
+    return layoutLabel({
+      startAngle: run.startAngle,
+      endAngle: run.endAngle,
+      label,
+      orientation
+    });
+  };
 
   return {
-    prize: layoutLabel({
-      startAngle: 0,
-      endAngle: prizeSweep,
-      label: 'PRIJS',
-      orientation: orientationFor(prizeSweep, 'PRIJS')
-    }),
-    jammer: layoutLabel({
-      startAngle: prizeSweep,
-      endAngle: 360,
-      label: 'JAMMER',
-      orientation: orientationFor(jammerSweep, 'JAMMER')
-    })
+    prize: labelFor(prizeRun, 'PRIJS'),
+    jammer: labelFor(jammerRun, 'JAMMER')
   };
 }
 

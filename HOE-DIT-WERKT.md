@@ -304,6 +304,39 @@ Alle wiskunde rond het rad staat in [src/wheel-spin.ts](src/wheel-spin.ts).
 Die module gebruikt geen React en geen DOM, zodat de regels los te testen zijn
 in [test/wheel-spin.test.js](test/wheel-spin.test.js).
 
+### Het rad en de trekking
+
+Alle wiskunde rond het rad staat in [src/wheel-spin.ts](src/wheel-spin.ts).
+Die module gebruikt geen React en geen DOM, zodat de regels los te testen zijn
+in [test/wheel-spin.test.js](test/wheel-spin.test.js).
+
+### Het rad is in kleinere stukjes verdeeld
+
+Het rad bestaat niet uit twee grote sectoren, maar uit **kleinere stukjes** die
+afwisselend PRIJS en JAMMER zijn. Het aantal stukjes is instelbaar (8 tot en
+met 24, standaard 16).
+
+De stukjes liggen in **runs**: een groep stukjes van dezelfde soort die naast
+elkaar liggen. De verhouding tussen het aantal PRIJS- en JAMMER-stukjes komt
+exact overeen met de winkans:
+
+```
+stukjes PRIJS / alle stukjes = winkans
+```
+
+Daardoor blijft de kans op een prijs gelijk aan wat de speler te horen krijgt,
+terwijl het rad er onderbroken uitziet in plaats van als twee grote blokken.
+
+De verdeling gebeurt in `buildWheel`:
+
+1. Het aantal stukjes van elke soort volgt uit de winkans.
+2. De stukjes worden verdeeld over runs van ongeveer drie stukjes.
+3. De runs worden om het rad heen afwisselend gelegd.
+
+Elke run krijgt een eigen rand, zodat de groepering zichtbaar blijft. De
+**labels** ("PRIJS" en "JAMMER") staan in de grootste run van die soort: met
+kleinere stukjes past er in elk stukje geen tekst.
+
 ### De winkans
 
 ```ts

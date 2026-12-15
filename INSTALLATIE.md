@@ -315,6 +315,7 @@ In het tandwiel kun je aanpassen:
 - Doeltijd
 - Kansverlaging
 - Radanimatieduur
+- Aantal stukjes op het rad
 - Sneeuw
 - Geluid
 - Tijd verbergen tijdens het tellen
@@ -329,6 +330,8 @@ De standaardwinkans is bewust strenger ingesteld:
 Met de standaardinstelling is de kans 60% bij 0,20 seconde afwijking en minimaal 5% bij grote afwijkingen. Pas **Kansverlaging per seconde afwijking** aan in Instellingen als je een andere moeilijkheid wilt.
 
 **Tijd verbergen tijdens het tellen** staat standaard aan. Na de startdruk toont de timer `--:--.--`; na de stopdruk wordt de gemeten tijd zichtbaar. Je kunt dit uitschakelen in Instellingen.
+
+**Aantal stukjes op het rad** bepaalt hoe fijn het rad verdeeld is (8 tot en met 24, standaard 16). Het rad bestaat uit kleine stukjes die afwisselend PRIJS en JAMMER zijn. Het aantal PRIJS-stukjes blijft precies overeenkomen met de winkans, dus de kans op een prijs verandert niet.
 
 ## 10. Problemen
 

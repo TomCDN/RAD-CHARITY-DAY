@@ -12,8 +12,10 @@ import {
   landingAngle,
   pickEasing,
   pointerAngle,
+  buildWheel,
   computeWheelLabels,
-  labelRotation
+  labelRotation,
+  segmentAtAngle
 } from '../src/wheel-spin.ts';
 
 /*  Een voorspelbare pseudo-randombron met een vaste seed (splitmix32). */
@@ -60,32 +62,42 @@ test('de trekking blijft binnen de grenzen bij 0 en 100 procent', () => {
   assert.equal(decideWinner(0, () => 0), false);
 });
 
-test('de landing valt altijd binnen het winnende vak', () => {
+test('de landing valt altijd in een stukje van de juiste soort', () => {
   for (let seed = 1; seed <= 200; seed += 1) {
     const random = seededRandom(seed);
     const prizePercent = 5 + (seed % 90);
 
-    const winLanding = landingAngle({ isWinner: true, prizePercent, random });
-    assert.ok(winLanding > 0 && winLanding < prizePercent * 3.6, `winstlanding buiten vak: ${winLanding}`);
+    const winLanding = landingAngle({ isWinner: true, prizePercent, segmentCount: 16, random });
+    const jamLanding = landingAngle({ isWinner: false, prizePercent, segmentCount: 16, random });
 
-    const jamLanding = landingAngle({ isWinner: false, prizePercent, random });
-    assert.ok(jamLanding > prizePercent * 3.6 && jamLanding < 360, `jamlanding buiten vak: ${jamLanding}`);
+    const wheel = buildWheel({ prizePercent, segmentCount: 16, random });
+    const winSegment = segmentAtAngle(wheel, winLanding);
+    const jamSegment = segmentAtAngle(wheel, jamLanding);
+
+    assert.equal(winSegment?.kind, 'prize', `winstlanding in verkeerd stukje: ${winLanding}`);
+    assert.equal(jamSegment?.kind, 'jammer', `jamlanding in verkeerd stukje: ${jamLanding}`);
   }
 });
 
-test('de landing ligt nooit op de grens tussen de vakken', () => {
+test('de landing ligt nooit op de grens tussen twee stukjes', () => {
   const random = seededRandom(42);
   for (let i = 0; i < 100; i += 1) {
-    const landing = landingAngle({ isWinner: true, prizePercent: 50, random });
-    const edge = 50 * 3.6;
-    assert.ok(Math.abs(landing - edge) > 1, `landing te dicht bij de grens: ${landing}`);
+    const landing = landingAngle({ isWinner: true, prizePercent: 50, segmentCount: 16, random });
+    const wheel = buildWheel({ prizePercent: 50, segmentCount: 16, random });
+    for (const segment of wheel.segments) {
+      const afstandTotRand = Math.min(
+        Math.abs(landing - segment.startAngle),
+        Math.abs(landing - segment.endAngle)
+      );
+      assert.ok(afstandTotRand > 0.5, `landing ligt op een grens: ${landing}`);
+    }
   }
 });
 
 test('de landing varieert tussen trekkingen', () => {
   const landings = new Set();
   for (let seed = 1; seed <= 50; seed += 1) {
-    landings.add(Math.round(landingAngle({ isWinner: true, prizePercent: 80, random: seededRandom(seed) })));
+    landings.add(Math.round(landingAngle({ isWinner: true, prizePercent: 80, segmentCount: 16, random: seededRandom(seed) })));
   }
   assert.ok(landings.size > 20, `te weinig verschillende landingen: ${landings.size}`);
 });
@@ -101,15 +113,15 @@ test('het spinplan eindigt op het vak dat gewonnen is', () => {
       prizePercent,
       currentRotation: 0,
       baseDurationMs: 4500,
+      segmentCount: 16,
       random
     });
 
-    const angle = pointerAngle(plan.targetRotation);
-    if (isWinner) {
-      assert.ok(angle < prizePercent * 3.6, `wijzer staat op jammer: ${angle}`);
-    } else {
-      assert.ok(angle > prizePercent * 3.6, `wijzer staat op prijs: ${angle}`);
-    }
+    const wheel = buildWheel({ prizePercent, segmentCount: 16, random });
+    const segment = segmentAtAngle(wheel, pointerAngle(plan.targetRotation));
+
+    assert.ok(segment !== null, 'wijzer valt buiten het rad');
+    assert.equal(segment.kind, isWinner ? 'prize' : 'jammer', 'wijzer staat op het verkeerde stukje');
   }
 });
 
@@ -125,12 +137,15 @@ test('het spinplan eindigt ook na een eerdere draai op het juiste vak', () => {
       prizePercent,
       currentRotation,
       baseDurationMs: 4500,
+      segmentCount: 16,
       random
     });
 
-    const angle = pointerAngle(plan.targetRotation);
-    const inPrize = angle < prizePercent * 3.6;
-    assert.equal(inPrize, isWinner, `wijzer op verkeerd vak: hoek ${angle}, prijs tot ${prizePercent * 3.6}`);
+    const wheel = buildWheel({ prizePercent, segmentCount: 16, random });
+    const segment = segmentAtAngle(wheel, pointerAngle(plan.targetRotation));
+
+    assert.ok(segment !== null, 'wijzer valt buiten het rad');
+    assert.equal(segment.kind, isWinner ? 'prize' : 'jammer', 'wijzer staat op het verkeerde stukje');
   }
 });
 
@@ -252,51 +267,58 @@ test('de hoek van de wijzer loopt met de klok mee', () => {
   assert.equal(pointerAngle(360), 0);
 });
 
-test('het label van een vak staat in het midden van het vak', () => {
-  const labels = computeWheelLabels(50);
-  assert.equal(labels.prize.angle, 90);
-  assert.equal(labels.jammer.angle, 270);
+test('het label staat in het midden van de grootste run van die soort', () => {
+  const wheel = buildWheel({ prizePercent: 50, segmentCount: 16 });
+  const labels = computeWheelLabels(wheel);
+
+  const grootstePrijsRun = wheel.runs.filter((run) => run.kind === 'prize')
+    .reduce((best, run) => (run.sweep > best.sweep ? run : best));
+  const grootsteJammerRun = wheel.runs.filter((run) => run.kind === 'jammer')
+    .reduce((best, run) => (run.sweep > best.sweep ? run : best));
+
+  assert.equal(labels.prize.angle, (grootstePrijsRun.startAngle + grootstePrijsRun.endAngle) / 2);
+  assert.equal(labels.jammer.angle, (grootsteJammerRun.startAngle + grootsteJammerRun.endAngle) / 2);
 });
 
 test('een breed vak krijgt dwars over de boog staande labels', () => {
-  const labels = computeWheelLabels(50);
+  const labels = computeWheelLabels(buildWheel({ prizePercent: 50 }));
   assert.equal(labels.prize.orientation, 'tangential');
   assert.equal(labels.jammer.orientation, 'tangential');
 });
 
 test('een smal vak krijgt een radiaal label', () => {
-  const labels = computeWheelLabels(5);
+  const labels = computeWheelLabels(buildWheel({ prizePercent: 5 }));
   assert.equal(labels.prize.orientation, 'radial');
 });
 
 test('beide labels krijgen dezelfde richting als beide vakken even breed zijn', () => {
-  const labels = computeWheelLabels(50);
+  const labels = computeWheelLabels(buildWheel({ prizePercent: 50 }));
   assert.equal(labels.prize.orientation, 'tangential');
   assert.equal(labels.jammer.orientation, 'tangential');
 });
 
-test('een smal vak krijgt een radiaal label terwijl een breed vak dwarts blijft', () => {
-  const labels = computeWheelLabels(10);
+test('een heel smal vak krijgt een radiaal label terwijl een breed vak dwarts blijft', () => {
+  const labels = computeWheelLabels(buildWheel({ prizePercent: 5, segmentCount: 16 }));
   assert.equal(labels.prize.orientation, 'radial');
   assert.equal(labels.jammer.orientation, 'tangential');
 });
 
 test('een smal vak krijgt een leesbaar lettertype', () => {
   for (const prizePercent of [5, 10, 20, 30]) {
-    const labels = computeWheelLabels(prizePercent);
+    const labels = computeWheelLabels(buildWheel({ prizePercent }));
     assert.ok(labels.prize.fontSize >= 16, `lettertype te klein bij ${prizePercent}%: ${labels.prize.fontSize}`);
     assert.ok(labels.jammer.fontSize >= 16, `lettertype te klein bij ${prizePercent}%: ${labels.jammer.fontSize}`);
   }
 });
 
 test('een breed vak krijgt een groot lettertype', () => {
-  const labels = computeWheelLabels(50);
+  const labels = computeWheelLabels(buildWheel({ prizePercent: 50 }));
   assert.ok(labels.prize.fontSize >= 24, `lettertype te klein: ${labels.prize.fontSize}`);
 });
 
 test('de labels blijven binnen het rad', () => {
   for (const prizePercent of [5, 10, 25, 50, 90, 100]) {
-    const labels = computeWheelLabels(prizePercent);
+    const labels = computeWheelLabels(buildWheel({ prizePercent }));
     for (const label of [labels.prize, labels.jammer]) {
       assert.ok(label.radius + label.fontSize < 238, `label valt buiten het rad: ${label.radius}`);
       assert.ok(label.radius - label.fontSize > 44, `label zit op het midden: ${label.radius}`);
@@ -305,12 +327,117 @@ test('de labels blijven binnen het rad', () => {
 });
 
 test('een dwars label wordt op de linkerhelft omgedraaid', () => {
-  const labels = computeWheelLabels(50);
+  const labels = computeWheelLabels(buildWheel({ prizePercent: 50 }));
   const rotation = labelRotation(labels.prize);
   assert.ok(rotation >= 0 && rotation <= 360, `rotatie buiten bereik: ${rotation}`);
 });
 
 test('een radiaal label wijst naar buiten', () => {
-  const labels = computeWheelLabels(5);
+  const labels = computeWheelLabels(buildWheel({ prizePercent: 5 }));
   assert.equal(labelRotation(labels.prize), labels.prize.angle - 90);
+});
+
+test('het rad is verdeeld in het gevraagde aantal stukjes', () => {
+  for (const segmentCount of [8, 12, 16, 20, 24]) {
+    const wheel = buildWheel({ prizePercent: 50, segmentCount });
+    assert.equal(wheel.segments.length, segmentCount, `verkeerd aantal stukjes bij ${segmentCount}`);
+  }
+});
+
+test('de stukjes bedragen samen precies 360 graden', () => {
+  const wheel = buildWheel({ prizePercent: 60, segmentCount: 16 });
+  const totaal = wheel.segments.reduce((sum, segment) => sum + segment.sweep, 0);
+  assert.ok(Math.abs(totaal - 360) < 0.001, `samen niet 360 graden: ${totaal}`);
+});
+
+test('de stukjes sluiten op elkaar aan zonder gaten', () => {
+  const wheel = buildWheel({ prizePercent: 35, segmentCount: 12 });
+  for (let i = 1; i < wheel.segments.length; i += 1) {
+    const vorige = wheel.segments[i - 1];
+    const huidige = wheel.segments[i];
+    assert.ok(Math.abs(vorige.endAngle - huidige.startAngle) < 0.001, `gat tussen ${i - 1} en ${i}`);
+  }
+});
+
+test('de verhouding PRIJS en JAMMER komt overeen met de winkans', () => {
+  for (const prizePercent of [5, 25, 50, 75, 95]) {
+    const wheel = buildWheel({ prizePercent, segmentCount: 20 });
+    const werkelijk = (wheel.prizeCount / wheel.segments.length) * 100;
+    assert.ok(Math.abs(werkelijk - prizePercent) <= 5, `verhouding wijkt af bij ${prizePercent}%: ${werkelijk}`);
+  }
+});
+
+test('beide soorten komen voor in het rad', () => {
+  for (const prizePercent of [5, 25, 50, 75, 95]) {
+    const wheel = buildWheel({ prizePercent, segmentCount: 16 });
+    assert.ok(wheel.prizeCount > 0, `geen PRIJS-stukjes bij ${prizePercent}%`);
+    assert.ok(wheel.jammerCount > 0, `geen JAMMER-stukjes bij ${prizePercent}%`);
+  }
+});
+
+test('PRIJS en JAMMER liggen verspreid over het rad', () => {
+  const wheel = buildWheel({ prizePercent: 50, segmentCount: 16 });
+  const omslagen = wheel.segments.filter((segment, index) => {
+    const vorige = wheel.segments[(index - 1 + wheel.segments.length) % wheel.segments.length];
+    return vorige.kind !== segment.kind;
+  }).length;
+  assert.ok(omslagen >= 4, `te weinig afwisseling: ${omslagen}`);
+});
+
+test('de stukjes liggen niet allemaal aan elkaar', () => {
+  const wheel = buildWheel({ prizePercent: 50, segmentCount: 16 });
+  const langsteRun = Math.max(...wheel.runs.map((run) => run.segments.length));
+  assert.ok(langsteRun <= 4, `run te lang: ${langsteRun}`);
+});
+
+test('de landing valt in een stukje van de juiste soort', () => {
+  for (let seed = 1; seed <= 100; seed += 1) {
+    const random = seededRandom(seed);
+    const prizePercent = 5 + (seed % 90);
+
+    const landing = landingAngle({ isWinner: seed % 2 === 0, prizePercent, segmentCount: 16, random });
+    const wheel = buildWheel({ prizePercent, segmentCount: 16, random });
+    const segment = segmentAtAngle(wheel, landing);
+
+    assert.ok(segment !== null, 'landing valt buiten het rad');
+    assert.equal(segment.kind, seed % 2 === 0 ? 'prize' : 'jammer', `landing in verkeerd stukje: ${landing}`);
+  }
+});
+
+test('de landing ligt nooit op een grens tussen twee stukjes', () => {
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const random = seededRandom(seed);
+    const landing = landingAngle({ isWinner: true, prizePercent: 40, segmentCount: 16, random });
+    const wheel = buildWheel({ prizePercent: 40, segmentCount: 16, random });
+    for (const segment of wheel.segments) {
+      const afstandTotRand = Math.min(
+        Math.abs(landing - segment.startAngle),
+        Math.abs(landing - segment.endAngle)
+      );
+      assert.ok(afstandTotRand > 0.5, `landing ligt op een grens: ${landing}`);
+    }
+  }
+});
+
+test('het spinplan eindigt in een stukje van de juiste soort', () => {
+  for (let seed = 1; seed <= 100; seed += 1) {
+    const random = seededRandom(seed);
+    const prizePercent = 5 + (seed % 90);
+    const isWinner = seed % 2 === 0;
+
+    const plan = computeSpinPlan({
+      isWinner,
+      prizePercent,
+      currentRotation: 0,
+      baseDurationMs: 4500,
+      segmentCount: 16,
+      random
+    });
+
+    const wheel = buildWheel({ prizePercent, segmentCount: 16, random });
+    const segment = segmentAtAngle(wheel, pointerAngle(plan.targetRotation));
+
+    assert.ok(segment !== null, 'wijzer valt buiten het rad');
+    assert.equal(segment.kind, isWinner ? 'prize' : 'jammer', 'wijzer staat op het verkeerde stukje');
+  }
 });

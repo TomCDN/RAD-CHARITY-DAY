@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  buildWheel,
   calculateWinChance,
   computeSpinPlan,
   computeWheelLabels,
   decideWinner,
   defaultRandom,
   labelRotation,
+  DEFAULT_SEGMENT_COUNT,
+  MAX_SEGMENT_COUNT,
+  MIN_SEGMENT_COUNT,
   type EasingCurve,
-  type SegmentText
+  type SegmentText,
+  type Wheel
 } from './wheel-spin';
 
 /*  Een label van een radsegment, op de juiste plek en passend geschaald. */
@@ -49,6 +54,7 @@ type Settings = {
   sound: boolean;
   testMode: boolean;
   hideTimerDuringRun: boolean;
+  segmentCount: number;
 };
 type Round = {
   number: number;
@@ -65,7 +71,8 @@ const defaultSettings: Settings = {
   snow: true,
   sound: true,
   testMode: false,
-  hideTimerDuringRun: true
+  hideTimerDuringRun: true,
+  segmentCount: DEFAULT_SEGMENT_COUNT
 };
 
 function readSettings(): Settings {
@@ -291,6 +298,7 @@ export default function App() {
       prizePercent,
       currentRotation: wheelRotation,
       baseDurationMs: settings.spinDuration * 1000,
+      segmentCount: settings.segmentCount,
       random: defaultRandom
     });
 
@@ -344,8 +352,11 @@ export default function App() {
   }
 
   const prizePercent = chance;
-  const prizeSweep = prizePercent * 3.6;
-  const wheelLabels = computeWheelLabels(prizePercent);
+  const wheel: Wheel = useMemo(
+    () => buildWheel({ prizePercent, segmentCount: settings.segmentCount }),
+    [prizePercent, settings.segmentCount]
+  );
+  const wheelLabels = computeWheelLabels(wheel);
   const stats = {
     best: rounds.length ? Math.min(...rounds.map((r) => r.deviation)) : null,
     wins: rounds.filter((r) => r.won).length,
@@ -423,24 +434,28 @@ export default function App() {
             }}
           >
             <svg viewBox="0 0 500 500" role="img" aria-label={`Rad: ${prizePercent}% prijs en ${100 - prizePercent}% jammer`}>
-              {prizeSweep >= 359.999 ? (
-                <>
-                  <circle cx="250" cy="250" r="238" fill="#D8AC4B" />
-                  <WheelLabel text={wheelLabels.prize} fill="#103D2D">PRIJS</WheelLabel>
-                </>
-              ) : prizeSweep <= 0.001 ? (
-                <>
-                  <circle cx="250" cy="250" r="238" fill="#8F202B" />
-                  <WheelLabel text={wheelLabels.jammer} fill="#FFF8E9">JAMMER</WheelLabel>
-                </>
-              ) : (
-                <>
-                  <path d={describeArc(250, 250, 238, 0, prizeSweep)} fill="#D8AC4B" />
-                  <path d={describeArc(250, 250, 238, prizeSweep, 360)} fill="#8F202B" />
-                  <WheelLabel text={wheelLabels.prize} fill="#103D2D">PRIJS</WheelLabel>
-                  <WheelLabel text={wheelLabels.jammer} fill="#FFF8E9">JAMMER</WheelLabel>
-                </>
-              )}
+              {wheel.segments.map((segment) => (
+                <path
+                  key={segment.index}
+                  d={describeArc(250, 250, 238, segment.startAngle, segment.endAngle)}
+                  fill={segment.kind === 'prize' ? '#D8AC4B' : '#8F202B'}
+                  stroke="#10251D"
+                  strokeWidth="2"
+                  strokeOpacity="0.5"
+                />
+              ))}
+              {wheel.runs.map((run) => (
+                <path
+                  key={`rand-${run.index}`}
+                  d={describeArc(250, 250, 238, run.startAngle, run.endAngle)}
+                  fill="none"
+                  stroke={run.kind === 'prize' ? '#FFF8E9' : '#D8AC4B'}
+                  strokeWidth="4"
+                  strokeOpacity="0.85"
+                />
+              ))}
+              <WheelLabel text={wheelLabels.prize} fill="#103D2D">PRIJS</WheelLabel>
+              <WheelLabel text={wheelLabels.jammer} fill="#FFF8E9">JAMMER</WheelLabel>
               <circle cx="250" cy="250" r="44" fill="#103D2D" stroke="#D8AC4B" strokeWidth="8" />
               <circle cx="250" cy="250" r="8" fill="#FFF8E9" />
             </svg>
@@ -506,6 +521,11 @@ export default function App() {
               <input type="number" min="1" max="300" value={settings.coefficient}
                 onChange={(event) => setSettings({ ...settings, coefficient: Number(event.target.value) })} />
               <small>P = max(5, 100 - {settings.coefficient} × |tijd - doel|)</small>
+            </label>
+            <label>Aantal stukjes op het rad
+              <input type="range" min={MIN_SEGMENT_COUNT} max={MAX_SEGMENT_COUNT} step="1" value={settings.segmentCount}
+                onChange={(event) => setSettings({ ...settings, segmentCount: Number(event.target.value) })} />
+              <small>{settings.segmentCount} stukjes, verdeeld over PRIJS en JAMMER</small>
             </label>
             <label>Animatieduur rad
               <input type="range" min="2" max="8" step="0.5" value={settings.spinDuration}

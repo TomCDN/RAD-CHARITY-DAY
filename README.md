@@ -27,6 +27,45 @@ npm run dev
 Frontend: http://127.0.0.1:5173  
 Node.js/seriële server: http://127.0.0.1:3001
 
+## De app online zetten (Vercel)
+
+Het spel zelf draait volledig in de browser en kan dus als gewone website
+online. De ESP32-knop blijft een laptop-ding: die praat via de USB-kabel met
+de lokale backend, en die backend draait niet mee naar Vercel.
+
+Online speel je met de grote knop op het scherm, met de spatiebalk of met de
+muis.
+
+### Deployen naar Vercel
+
+De repo is al gekoppeld aan GitHub, dus Vercel kan hem zelf uitlezen:
+
+1. Ga naar [vercel.com](https://vercel.com) en meld je aan.
+2. Klik op **Add New… → Project** en importeer `TomCDN/RAD-CHARITY-DAY`.
+3. Vercel leest [vercel.json](vercel.json) en doet automatisch het juiste:
+   - build: `npm run build:website`
+   - uitvoer: `dist`
+4. Klik op **Deploy**. Na een minuut staat de site live.
+
+Elke keer dat je naar `main` pusht, bouwt Vercel de site opnieuw.
+
+### Twee soorten builds
+
+| Build | Commando | Backend | ESP32-knop |
+|---|---|---|---|
+| Lokaal | `npm run build` | ja, op poort 3001 | ja |
+| Website | `npm run build:website` | nee | nee |
+
+Het verschil zit in [`.env.website`](.env.website): daarin staat
+`VITE_BACKEND=nee`. De website-build praat daardoor niet eens naar de API en
+laat de knop-sectie in Instellingen verdwijnen. De lokale build doet dat wel,
+zodat de ESP32-knop op je laptop blijft werken.
+
+> De backend draait op `127.0.0.1` en luistert dus alleen lokaal. Wil je de
+> app ook op je telefoon via het wifinetwerk bereiken, verander dan
+> `server.listen(portNumber, '127.0.0.1', …)` in
+> [backend/server.js](backend/server.js) naar `server.listen(portNumber, …)`.
+
 ## Testen zonder ESP32
 
 Druk op **Spatie** of gebruik de grote rode knop op het scherm. Zet testmodus aan via het tandwiel om specifieke tijden te simuleren en verschillende radverhoudingen te controleren.
@@ -196,7 +235,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 36 tests: backend, protocol en firmwarelogica
+npm test                 # 93 tests: backend, protocol, firmwarelogica en het rad
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

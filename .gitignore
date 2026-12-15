@@ -10,6 +10,8 @@ npm-debug.log*
 .env
 .env.local
 *.local
+# .env.website is NIET lokaal: die bepaalt de website-build en moet mee naar GitHub.
+!.env.website
 .vscode/
 .idea/
 .vs/

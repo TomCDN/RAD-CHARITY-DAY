@@ -3,6 +3,14 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  /*
+   *  Relatieve basis, zodat de build ook werkt als de site niet in de
+   *  hoofdmappen van de domeinnaam staat (bijvoorbeeld op een preview-url).
+   */
+  base: './',
+  build: {
+    outDir: 'dist'
+  },
   server: {
     port: 5173,
     proxy: {

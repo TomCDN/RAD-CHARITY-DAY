@@ -335,10 +335,41 @@ Met de standaardinstelling is de kans 60% bij 0,20 seconde afwijking en minimaal
 
 Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal vakken. Die waarde wordt op het scherm getoond én gebruikt voor de trekking, dus het scherm en het rad kunnen nooit tegen elkaar in lopen.
 
-## 10. Problemen
+## 10. De app online zetten (Vercel)
+
+Het spel draait volledig in de browser en kan dus als gewone website online.
+De ESP32-knop blijft bij de laptop: die praat via de USB-kabel met de lokale
+backend, en die backend gaat niet mee naar Vercel.
+
+Online speel je met de grote knop op het scherm, met de spatiebalk of met de
+muis.
+
+1. Ga naar https://vercel.com en meld je aan (gratis).
+2. Klik op **Add New… → Project** en importeer de repository
+   `TomCDN/RAD-CHARITY-DAY`.
+3. Vercel leest [vercel.json](vercel.json) en vult de instellingen zelf aan:
+   - Build Command: `npm run build:website`
+   - Output Directory: `dist`
+4. Klik op **Deploy**. Na ongeveer een minuut staat de site live op een
+   adres als `rad-charity-day.vercel.app`.
+
+Elke keer dat je naar `main` pusht, bouwt Vercel de site opnieuw.
+
+De website gebruikt de build van `npm run build:website`. Die zet de backend
+uit, waardoor de app niet naar de API vraagt en de ESP32-sectie in
+Instellingen verdwijnt. De gewone `npm run build` laat de backend aan; die
+gebruik je op je laptop.
+
+> Wil je de app ook via je telefoon op hetzelfde wifinetwerk bereiken? Verander
+> dan in [backend/server.js](backend/server.js) `server.listen(portNumber,
+> '127.0.0.1', …)` naar `server.listen(portNumber, …)`. Let op: dan is de
+> backend bereikbaar voor iedereen in het netwerk.
+
+## 11. Problemen
 
 - **Poort ontbreekt:** controleer USB-kabel (datakabel), driver, USB-aansluiting en Arduino IDE.
 - **Geen reactie:** open Seriemonitor en controleer op `HELLO` en `BUTTON_PRESS`.
 - **App toont status fout:** verbreek de poort en kies hem opnieuw.
 - **Geen geluid:** browsergeluid toestaan en geluidseffecten inschakelen.
 - **Spatie werkt niet:** klik buiten invoervelden en voorkom dat een instelling openstaat.
+- **Op de website ontbreekt de ESP32-sectie:** dat is correct. De website draait zonder backend, dus de knop is niet beschikbaar. Speel met de knop op het scherm of met de spatiebalk.

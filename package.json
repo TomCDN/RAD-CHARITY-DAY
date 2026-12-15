@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "concurrently -k \"node backend/server.js\" \"vite --host 127.0.0.1\"",
     "start": "node backend/server.js",
@@ -12,6 +15,7 @@
             "test:firmware:build:2x": "g++ -std=c++17 -Wall -Wextra -Wpedantic -fsyntax-only -DARDUINO_ARCH_ESP32 -DCORE_VERSION_MAJOR=2 -I esp32/firmware-test esp32/firmware-test/compile_firmware.cpp",
             "test:firmware:build:3x": "g++ -std=c++17 -Wall -Wextra -Wpedantic -fsyntax-only -DARDUINO_ARCH_ESP32 -DCORE_VERSION_MAJOR=3 -I esp32/firmware-test esp32/firmware-test/compile_firmware.cpp",
     "build": "vite build",
+    "build:website": "vite build --mode website",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

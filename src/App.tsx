@@ -134,6 +134,16 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [simulateSeconds, setSimulateSeconds] = useState('10');
+  /*
+   *  Zit er een backend achter de app? Op een statische website (zoals
+   *  Vercel) is er geen backend en dus ook geen ESP32-knop.
+   *
+   *  De build van de website zet VITE_BACKEND op 'nee'; dan vragen we
+   *  helemaal niet naar de API en blijft de console schoon.
+   */
+  const heeftBackend = import.meta.env.VITE_BACKEND !== 'nee';
+  const [backendBereikbaar, setBackendBereikbaar] = useState(heeftBackend);
+  const backendBereikbaarRef = useRef(heeftBackend);
   const startRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const resultTimerRef = useRef<number | null>(null);
@@ -150,15 +160,22 @@ export default function App() {
   }, [rounds]);
 
   useEffect(() => {
-      refreshPorts();
-      fetch('/api/serial/status').then((r) => r.json()).then(setSerial).catch(() => {});
+      /*
+       *  Op een statische website draait er geen backend. Dan slaan we de
+       *  hele API- en WebSocket-kant over: het spel werkt dan met de grote
+       *  knop, spatie of de muis.
+       */
+      if (!heeftBackend) {
+        setSerial({ status: 'disconnected', message: 'Zonder ESP32' });
+        return;
+      }
 
       let socket: WebSocket | null = null;
       let retryTimer: number | null = null;
       let closed = false;
 
       const connect = () => {
-        if (closed) return;
+        if (closed || !backendBereikbaarRef.current) return;
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         socket = new WebSocket(`${protocol}//${location.host}/ws`);
 
@@ -170,20 +187,39 @@ export default function App() {
         };
 
         socket.onclose = () => {
-          if (closed) return;
+          if (closed || !backendBereikbaarRef.current) return;
           retryTimer = window.setTimeout(connect, 1500);
         };
 
         socket.onerror = () => socket?.close();
     };
 
-      connect();
+      /*
+       *  De statusvraag bepaalt of er echt een backend is. Faalt die, dan
+       *  stoppen we met verbinden in plaats van het elke 1,5 seconde opnieuw
+       *  te proberen.
+       */
+      fetch('/api/serial/status')
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('geen backend'))))
+        .then((status) => {
+          backendBereikbaarRef.current = true;
+          setBackendBereikbaar(true);
+          setSerial(status);
+          refreshPorts();
+          connect();
+        })
+        .catch(() => {
+          backendBereikbaarRef.current = false;
+          setBackendBereikbaar(false);
+          setSerial({ status: 'disconnected', message: 'Zonder ESP32' });
+        });
+
       return () => {
         closed = true;
         if (retryTimer !== null) window.clearTimeout(retryTimer);
         socket?.close();
       };
-  }, []);
+  }, [heeftBackend]);
 
   useEffect(() => {
     if (gameState !== 'RUNNING') return;
@@ -391,10 +427,12 @@ export default function App() {
           </div>
         </div>
         <div className="top-actions">
-          <button className={`connection ${serial.status}`} onClick={() => setSettingsOpen(true)}>
-            <span className="status-dot" />
-            {serial.message}
-          </button>
+          {backendBereikbaar && (
+            <button className={`connection ${serial.status}`} onClick={() => setSettingsOpen(true)}>
+              <span className="status-dot" />
+              {serial.message}
+            </button>
+          )}
           <button className="icon-button" aria-label="Statistieken" onClick={() => setStatsOpen(true)}>▥</button>
           <button className="icon-button" aria-label="Instellingen" onClick={() => setSettingsOpen(true)}>⚙</button>
         </div>
@@ -518,7 +556,7 @@ export default function App() {
       <footer className="statusbar">
         <span>TOESTAND: <strong>{gameState}</strong></span>
         <span>SPI J {rounds.length + 1}</span>
-        <span>SPATIE = FYSIEKE KNOP</span>
+        <span>{backendBereikbaar ? 'SPATIE = FYSIEKE KNOP' : 'SPATIE = KNOP'}</span>
       </footer>
 
       {settingsOpen && (
@@ -558,27 +596,34 @@ export default function App() {
               <input type="checkbox" checked={settings.testMode} onChange={(event) => setSettings({ ...settings, testMode: event.target.checked })} />
             </label>
 
-            <div className="serial-panel">
-              <h3>ESP32 / USB</h3>
-              <p><span className={`status-dot ${serial.status}`} /> {serial.message}</p>
-              <select value={serial.path || ''} onChange={(event) => event.target.value && openPort(event.target.value)}>
-                <option value="">Kies een seriële poort</option>
-                {ports.map((item) => <option key={item.path} value={item.path}>{item.path}{item.manufacturer ? ` — ${item.manufacturer}` : ''}</option>)}
-              </select>
-              <div className="button-row">
-                <button onClick={refreshPorts}>Poorten zoeken</button>
-                              <button onClick={resetPort} disabled={serial.status === 'disconnected'}>Herstart ESP32</button>
-                <button onClick={closePort} disabled={serial.status !== 'connected'}>Verbreek verbinding</button>
+            {backendBereikbaar ? (
+              <div className="serial-panel">
+                <h3>ESP32 / USB</h3>
+                <p><span className={`status-dot ${serial.status}`} /> {serial.message}</p>
+                <select value={serial.path || ''} onChange={(event) => event.target.value && openPort(event.target.value)}>
+                  <option value="">Kies een seriële poort</option>
+                  {ports.map((item) => <option key={item.path} value={item.path}>{item.path}{item.manufacturer ? ` — ${item.manufacturer}` : ''}</option>)}
+                </select>
+                <div className="button-row">
+                  <button onClick={refreshPorts}>Poorten zoeken</button>
+                  <button onClick={resetPort} disabled={serial.status === 'disconnected'}>Herstart ESP32</button>
+                  <button onClick={closePort} disabled={serial.status !== 'connected'}>Verbreek verbinding</button>
+                </div>
+                {serialLog.length > 0 && (
+                  <div className="serial-log">
+                    <small>LAATSTE SERIËLE REGELS</small>
+                    {serialLog.map((entry, index) => (
+                      <div key={`${entry.at}-${index}`} className={`log-${entry.kind}`}>{entry.text}</div>
+                    ))}
+                  </div>
+                )}
               </div>
-                            {serialLog.length > 0 && (
-                              <div className="serial-log">
-                                <small>LAATSTE SERIËLE REGELS</small>
-                                {serialLog.map((entry, index) => (
-                                  <div key={`${entry.at}-${index}`} className={`log-${entry.kind}`}>{entry.text}</div>
-                                ))}
-                              </div>
-                            )}
-            </div>
+            ) : (
+              <div className="serial-panel">
+                <h3>ESP32-knop</h3>
+                <p>Deze website draait zonder backend, dus de ESP32-knop is hier niet beschikbaar. Speel met de grote knop op het scherm of met de spatiebalk.</p>
+              </div>
+            )}
 
             {settings.testMode && (
               <div className="simulation-panel">

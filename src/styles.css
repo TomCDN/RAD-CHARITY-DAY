@@ -135,6 +135,15 @@ button { cursor: pointer; }
 }
 .reel-window:before { top:0;background:linear-gradient(180deg, rgba(9,24,18,.98), transparent); }
 .reel-window:after { bottom:0;background:linear-gradient(0deg, rgba(9,24,18,.98), transparent); }
+/*
+ *  De wijzer in het midden: die laat zien waar de rol stilstaat. Zonder
+ *  deze streep is het niet duidelijk welke naam je landt.
+ */
+.reel-window .reel-marker {
+  position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;z-index:3;
+  background:linear-gradient(180deg, rgba(216,172,75,.25), #d8ac4b 30%, #d8ac4b 70%, rgba(216,172,75,.25));
+  box-shadow:0 0 16px rgba(216,172,75,.7);pointer-events:none;
+}
 .reel-strip {
   display:flex;height:100%;align-items:center;will-change:transform;
   /*  De strip moet zo breed zijn als alle namen bij elkaar, niet alleen zo
@@ -161,6 +170,18 @@ button { cursor: pointer; }
   0%   { transform:scale(1);    color:#fff8e9; text-shadow:none; }
   45%  { transform:scale(1.18); color:#ffe9a8; text-shadow:0 0 34px rgba(255,233,168,.95); }
   100% { transform:scale(1);    color:#d8ac4b; text-shadow:0 0 22px rgba(216,172,75,.6); }
+}
+
+/*
+ *  Terwijl de rol stil staat en de winnaar gloeit, mag de rol niet meer
+ *  schudden. De schittering moet rustig blijven, niet flikkeren.
+ */
+.reel-revealing .reel-winner {
+  animation:winnerHold 1.4s ease-out both;
+}
+@keyframes winnerHold {
+  0%   { transform:scale(1.18); color:#ffe9a8; text-shadow:0 0 34px rgba(255,233,168,.95); }
+  100% { transform:scale(1.06); color:#ffd76a; text-shadow:0 0 26px rgba(216,172,75,.85); }
 }
 
 @media (max-width:900px) {

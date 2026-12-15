@@ -93,13 +93,15 @@ rol stopt op de prijs die je wint, en pas als de rol stilstaat komt de popup
 met de uitkomst.
 
 Tijdens het draaien is de uitkomst **niet** te zien: de rol verschijnt pas
-als het rad klaar is met draaien, alle namen zijn dan even wit, en pas bij het
-stilstaan springt de winnaar op en kleurt hij goud. Zo komt de prijs pas te
-weten als de rol stopt.
+als het rad klaar is met draaien, de rij begint met een aanloopblok zonder
+winnaar, alle namen zijn dan even wit, en pas bij het stilstaan springt de
+winnaar op en kleurt hij goud. De rol blijft daarna 1,4 seconde staan voordat
+de popup komt, zodat je de prijs goed kunt zien.
 
-De rol draait 3 tot 20 seconden (in Instellingen → *Animatieduur prijsrol*,
-standaard 8). De rij wordt automatisch genoeg herhaald om die hele tijd te
-vullen, ongeacht hoeveel prijzen je hebt ingesteld.
+De rol draait 5 tot 30 seconden (in Instellingen → *Animatieduur prijsrol*,
+standaard 10). De rij wordt automatisch genoeg herhaald om die hele tijd te
+vullen, ongeacht hoeveel prijzen je hebt ingesteld. Een goud lijntje in het
+midden van de rol laat zien waar hij stilstaat.
 
 In Instellingen → **Prijzen** bepaal je zelf welke prijzen er zijn:
 
@@ -267,7 +269,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 151 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
+npm test                 # 156 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

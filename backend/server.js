@@ -65,8 +65,24 @@ app.get('/api/serial/status', (_req, res) => res.json(session.status));
 app.get('/api/serial/diagnostics', (_req, res) => res.json(session.diagnostics()));
 
 const dist = path.join(__dirname, '..', 'dist');
-app.use(express.static(dist));
-app.get('*splat', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+/*
+ *  `index: false` zorgt ervoor dat express.static niet zelf de index.html
+ *  op het rootpad serveert. Dat doen we hieronder zelf, zodat we er
+ *  cache-headers aan kunnen hangen.
+ */
+app.use(express.static(dist, { index: false }));
+
+/*
+ *  De index.html mag nooit blijven hangen in de cache van de browser.
+ *
+ *  De bestanden in assets hebben een hash in hun naam en mogen dus wel
+ *  gecachet worden. De index.html niet: die verwijst naar de nieuwe
+ *  bestanden, en anders laadt de browser het oude spel.
+ */
+app.get('*splat', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(dist, 'index.html'));
+});
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });

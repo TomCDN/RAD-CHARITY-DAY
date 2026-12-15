@@ -33,8 +33,30 @@ const VENSTER = 560;
 
 test('de rol bevat minstens acht blokken met prijzen', () => {
   const rij = reelSequence(items);
-  assert.equal(rij.length, 24);
+  assert.equal(rij.length, 27);
   assert.equal(rij.filter((item) => item.winner).length, 8);
+});
+
+test('de rol begint met een blok zonder winnaar', () => {
+  /*
+   *  Dit was de klacht: je zag aan het begin al welke prijs het zou
+   *  worden. Het eerste blok is daarom de aanloop: daar staat de winnaar
+   *  nog niet in.
+   */
+  const rij = reelSequence(items);
+  const eersteBlok = rij.slice(0, items.length);
+
+  assert.ok(
+    eersteBlok.every((item) => !item.winner),
+    'de winnaar staat al in het eerste blok'
+  );
+});
+
+test('de rol bevat de winnaar pas na de aanloop', () => {
+  const rij = reelSequence(items);
+  const eersteWinnaar = rij.findIndex((item) => item.winner);
+
+  assert.ok(eersteWinnaar >= items.length, 'de winnaar staat te vroeg in de rij');
 });
 
 test('de rol is leeg zonder prijzen', () => {
@@ -49,10 +71,11 @@ test('de rol bevat alleen de gegeven prijzen', () => {
 
 test('de winnaar staat op de laatste plek van de herhaalde rij', () => {
   /*
-   *  De rij bestaat uit acht blokken met elk drie prijzen. De winnaar staat
-   *  in het laatste blok, zodat de rol nog kan doorschuiven.
+   *  De rij bestaat uit een aanloopblok en acht blokken met elk drie
+   *  prijzen. De winnaar staat in het laatste blok, zodat de rol nog kan
+   *  doorschuiven.
    */
-  assert.equal(winnerPosition(reelSequence(items)), 22);
+  assert.equal(winnerPosition(reelSequence(items)), 25);
 });
 
 test('de winnaar staat op de laatste plek in een rij van één blok', () => {
@@ -197,9 +220,44 @@ test('de voortgang remt af aan het einde', () => {
   const curve = REEL_CURVES[0];
   /*
    *  In de eerste helft moet de rol meer dan de helft van de weg afleggen;
-   *  in de laatste helft minder. Dat is afremmen.
-   */
+   *  in de laatste helft minder. Dat is afremmen.   */
   assert.ok(reelProgress(0.5, curve) > 0.5, 'de rol remt niet af');
+});
+
+test('de rol schiet niet meteen naar het eind', () => {
+  /*
+   *  Dit was de klacht: de rol voelde te kort, omdat na een kwart van de
+   *  tijd bijna alles al voorbij was. Na een kwart mag er dus nog niet veel
+   *  meer dan de helft van de weg afgelegd zijn.
+   */
+  for (const curve of REEL_CURVES) {
+    const voortgang = reelProgress(0.25, curve);
+    assert.ok(voortgang < 0.6, `de rol is na een kwart al ${Math.round(voortgang * 100)}% ver`);
+  }
+});
+
+test('de rol loopt rustig door in het midden', () => {
+  /*
+   *  Na de helft moet de rol ongeveer driekwart van de weg afgelegd zijn:
+   *  genoeg om te blijven scrollen, maar niet genoeg om al bij het eind te
+   *  zijn.
+   */
+  for (const curve of REEL_CURVES) {
+    const voortgang = reelProgress(0.5, curve);
+    assert.ok(voortgang > 0.6 && voortgang < 0.95, `de rol is halverwege ${Math.round(voortgang * 100)}% ver`);
+  }
+});
+
+test('de rol kruipt in de laatste seconden', () => {
+  /*
+   *  In het laatste kwart moet er nauwelijks nog iets gebeuren. Dat is
+   *  het afremmen dat het gevoel geeft dat de rol landt.
+   */
+  for (const curve of REEL_CURVES) {
+    const begin = reelProgress(0.75, curve);
+    const eind = reelProgress(1, curve);
+    assert.ok(eind - begin < 0.3, `de rol legt nog ${Math.round((eind - begin) * 100)}% af in het laatste kwart`);
+  }
 });
 
 test('een langere rol heeft meer blokken nodig', () => {

@@ -21,12 +21,21 @@ export type ReelPlan = {
 /*
  *  De remcurves van de rol. De rol moet er niet altijd hetzelfde uitzien,
  *  dus elke trekking kiest een eigen curve.
+ *
+ *  De y-waarden blijven bewust laag: met een hoge y-waarde is het meeste
+ *  van de beweging al voorbij na een kwart van de tijd, en voelt de rol
+ *  sneller aan dan hij is. Met deze curves loopt de rol rustig door en komt
+ *  hij pas op het einde echt tot stilstand.
  */
 export const REEL_CURVES: readonly (readonly [number, number, number, number])[] = [
-  [0.15, 0.85, 0.25, 1],
-  [0.08, 0.92, 0.2, 1],
-  [0.22, 0.75, 0.3, 1],
-  [0.05, 0.95, 0.15, 1]
+  [0.25, 0.45, 0.35, 1],
+  [0.2, 0.5, 0.3, 1],
+  [0.3, 0.35, 0.4, 1],
+  [0.35, 0.25, 0.4, 1],
+  [0.28, 0.4, 0.32, 1],
+  [0.32, 0.3, 0.45, 1],
+  [0.4, 0.2, 0.45, 1],
+  [0.38, 0.28, 0.42, 1]
 ];
 
 /*
@@ -161,8 +170,12 @@ export function reelBlocksForDuration(options: {
 /*
  *  De namen die op de rol staan, in de volgorde waarin ze verschijnen.
  *
- *  De rij wordt herhaald tot er genoeg namen zijn voor de gewenste duur.
- *  De winnende prijs komt in het laatste blok.
+ *  De rij bestaat uit de prijsnamen, herhaald tot er genoeg namen zijn voor
+ *  de gewenste duur.
+ *
+ *  De winnaar komt in het laatste blok. Daarvoor komt er een extra blok
+ *  zonder winnaar: anders staat de winnende prijs bij het begin al in beeld
+ *  en weet je de uitkomst voordat de rol klaar is met draaien.
  */
 export function reelSequence(items: ReelItem[], minBlocks = 8): ReelItem[] {
   if (items.length === 0) return [];
@@ -170,7 +183,17 @@ export function reelSequence(items: ReelItem[], minBlocks = 8): ReelItem[] {
   const blocks = Math.max(minBlocks, items.length);
   const sequence: ReelItem[] = [];
 
-  for (let block = 0; block < blocks; block += 1) {
+  /*
+   *  De aanloop: een heel blok met alleen de prijzen, zonder winnaar. Hier
+   *  zie je nog niet welke prijs het gaat worden.
+   */
+  sequence.push(...items.map((item) => ({ label: item.label, winner: false })));
+
+  /*
+   *  Daarna de blokken met de winnaar erin. De winnaar komt in het laatste
+   *  blok, zodat de rol nog kan doorschuiven.
+   */
+  for (let block = 1; block <= blocks; block += 1) {
     sequence.push(...items);
   }
 

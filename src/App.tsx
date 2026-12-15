@@ -66,6 +66,15 @@ function WheelLabel(props: {
 }
 
 type GameState = 'READY' | 'RUNNING' | 'RESULT' | 'SPINNING' | 'REELING' | 'FINISHED';
+
+/*
+ *  Hoelang de rol stil blijft staan voordat de popup komt.
+ *
+ *  Zonder die pauze flitst de winnaar voorbij: de rol stopt, en in hetzelfde
+ *  moment verschijnt de popup over de rol heen. Met de pauze staat de
+ *  winnende prijs eerst even stil te schitteren.
+ */
+const REEL_REVEAL_MS = 1400;
 type SerialStatus = {
   status: 'disconnected' | 'opening' | 'connected' | 'error';
   message: string;
@@ -104,7 +113,7 @@ const defaultSettings: Settings = {
   hideTimerDuringRun: true,
   pocketCount: DEFAULT_POCKET_COUNT,
   prizes: DEFAULT_PRIZE_LIST,
-  reelDuration: 8
+  reelDuration: 10
 };
 
 function readSettings(): Settings {
@@ -208,6 +217,7 @@ export default function App() {
   const startRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const resultTimerRef = useRef<number | null>(null);
+  const onthulTimerRef = useRef<number | null>(null);
   const actionLockRef = useRef(false);
   const audioRef = useRef<AudioContext | null>(null);
     const handleButtonRef = useRef<() => void>(() => {});
@@ -219,6 +229,48 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('c10-rounds', JSON.stringify(rounds));
   }, [rounds]);
+
+  /*
+   *  Controleren of er een nieuwere build op de server staat.
+   *
+   *  Tijdens het ontwikkelen wil je niet telkens de pagina handmatig
+   *  verversen. De bestanden in assets hebben een hash in hun naam, dus
+   *  die veranderen bij elke build. Vergelijken we die hash met wat er nu
+   *  geladen is, dan weten we dat er iets nieuws is.
+   */
+  useEffect(() => {
+    if (!heeftBackend) return;
+
+    let cancelled = false;
+
+    const controleer = async () => {
+      try {
+        const response = await fetch('/index.html', { cache: 'no-store' });
+        if (!response.ok) return;
+
+        const html = await response.text();
+        const nieuw = html.match(/assets\/index-[\w-]+\.js/)?.[0];
+        if (!nieuw) return;
+
+        const huidig = [...document.querySelectorAll('script[src]')]
+          .map((script) => script.getAttribute('src') ?? '')
+          .find((src) => src.includes('index-'));
+
+        /*
+         *  Staat er een ander bestand? Dan draait de browser nog de oude
+         *  build en herladen we de pagina.
+         */
+        if (!huidig || !huidig.endsWith(nieuw)) {
+          if (!cancelled) location.reload();
+        }
+      } catch {
+        /*  Geen verbinding: dan is er niets te controleren. */
+      }
+    };
+
+    void controleer();
+    return () => { cancelled = true; };
+  }, [heeftBackend]);
 
   useEffect(() => {
       /*
@@ -378,19 +430,29 @@ export default function App() {
       setLandedIndex(geland.index);
       setLandedPrize(geland.label);
       setWonPrize(geland.label);
-      setGameState('FINISHED');
 
       /*
-       *  Pas nu de ronde afsluiten: de prijs is pas bekend als de rol
-       *  stilstaat.
+       *  De rol blijft even staan voordat de popup komt. Anders flitst de
+       *  winnaar voorbij en weet niemand welke prijs het was.
        */
-      setRounds((current) => current.map((round, index) =>
-        index === current.length - 1 ? { ...round, prize: geland.label } : round
-      ));
+      onthulTimerRef.current = window.setTimeout(() => {
+        setGameState('FINISHED');
+
+        /*
+         *  Pas nu de ronde afsluiten: de prijs is pas bekend als de rol
+         *  stilstaat.
+         */
+        setRounds((current) => current.map((round, index) =>
+          index === current.length - 1 ? { ...round, prize: geland.label } : round
+        ));
+      }, REEL_REVEAL_MS);
     };
 
     frame = requestAnimationFrame(move);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (onthulTimerRef.current) window.clearTimeout(onthulTimerRef.current);
+    };
   }, [gameState, reelItems, reelDurationMs]);
 
   useEffect(() => {
@@ -672,6 +734,7 @@ export default function App() {
 
   function resetGame() {
     if (resultTimerRef.current) window.clearTimeout(resultTimerRef.current);
+    if (onthulTimerRef.current) window.clearTimeout(onthulTimerRef.current);
     setGameState('READY');
     setElapsed(0);
     setMeasured(null);
@@ -827,10 +890,11 @@ export default function App() {
         */}
       <div
         className={`reel ${gameState === 'FINISHED' ? 'reel-done' : ''} ${
-          reelVisible ? '' : 'reel-hidden'
-        }`}
+          landedIndex >= 0 && gameState !== 'FINISHED' ? 'reel-revealing' : ''
+        } ${reelVisible ? '' : 'reel-hidden'}`}
       >
         <div className="reel-window">
+          <span className="reel-marker" aria-hidden="true" />
           <div className="reel-strip" style={{ transform: `translateX(${-reelOffset}px)` }}>
             {reelItems.map((item, index) => (
               <span
@@ -915,7 +979,7 @@ export default function App() {
               <small>{settings.spinDuration.toFixed(1)} seconden</small>
             </label>
             <label>Animatieduur prijsrol
-              <input type="range" min="3" max="20" step="1" value={settings.reelDuration}
+              <input type="range" min="5" max="30" step="1" value={settings.reelDuration}
                 onChange={(event) => setSettings({ ...settings, reelDuration: Number(event.target.value) })} />
               <small>{settings.reelDuration.toFixed(0)} seconden</small>
             </label>

@@ -352,9 +352,11 @@ De kans op "iets winnen" komt uit je timing. De kansen bij de prijzen bepalen al
 
 ### De prijsrol
 
-Na een winst draait er een rol met prijsnamen langs het scherm. Die rol stopt op de prijs die je wint; pas als de rol stilstaat komt de popup met de uitkomst. De duur van de rol stel je in met **Animatieduur prijsrol** (3 tot 20 seconden, standaard 8 seconden).
+Na een winst draait er een rol met prijsnamen langs het scherm. Die rol stopt op de prijs die je wint; pas als de rol stilstaat komt de popup met de uitkomst. De duur van de rol stel je in met **Animatieduur prijsrol** (5 tot 30 seconden, standaard 10 seconden).
 
-Tijdens het draaien is de uitkomst niet te zien: de rol verschijnt pas als het rad klaar is met draaien, alle namen zijn dan even wit, en pas bij het stilstaan springt de winnaar op en kleurt hij goud.
+Tijdens het draaien is de uitkomst niet te zien: de rol verschijnt pas als het rad klaar is met draaien, de rij begint met een aanloopblok zonder winnaar, alle namen zijn dan even wit, en pas bij het stilstaan springt de winnaar op en kleurt hij goud. De rol blijft daarna 1,4 seconde staan voordat de popup komt.
+
+Een goud lijntje in het midden van de rol laat zien waar hij stilstaat.
 
 Heb je niet gewonnen, dan draait de rol niet en krijg je meteen JAMMER.
 

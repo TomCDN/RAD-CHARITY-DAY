@@ -459,16 +459,19 @@ Met 60% winkans en prijzen van 80/20 wordt dat 48% en 12%.
 
 ### De rol
 
-De rol toont de prijsnamen. De rij wordt herhaald tot er genoeg namen zijn voor
-de gewenste duur. Hoeveel dat precies is, rekent `reelBlocksForDuration` uit:
+De rol toont de prijsnamen. De rij bestaat uit een **aanloopblok** (alleen de
+prijzen, zonder winnaar) en daarna de blokken met de winnaar erin. De winnaar
+komt in het laatste blok, zodat de rol nog kan doorschuiven.
+
+Hoeveel blokken nodig zijn, rekent `reelBlocksForDuration` uit:
 
 ```
 afstand = (duur in seconden × 520 px/s) + breedte van het venster
 ```
 
-Bij 8 seconden en een venster van 680px moet de rol dus ruim 4800px afleggen.
-Met drie prijzen van 300px zijn dat zeven blokken van drie namen. Zo schuurt de
-rol netjes lang door, hoeveel prijzen je ook instelt.
+Bij 10 seconden en een venster van 680px moet de rol dus ruim 5900px afleggen.
+Met drie prijzen van 300px zijn dat acht blokken van drie namen, plus de
+aanloop. Zo schuurt de rol netjes lang door, hoeveel prijzen je ook instelt.
 
 De rol stopt precies op de winnende prijs. Dat wordt berekend in
 `reelEndOffset`:
@@ -481,6 +484,17 @@ De breedtes komen uit de browser, want ze hangen af van de schermgrootte. Daarom
 staat de rol altijd in de DOM, ook als hij onzichtbaar is: anders kunnen we de
 breedtes niet meten en zou de rol op de verkeerde plek stoppen.
 
+### Het afremmen
+
+De rol remt af met een cubic-bezier, net als het rad. De y-waarden van de
+curves blijven bewust laag: met een hoge y-waarde is bijna de helft van de
+beweging al voorbij na een kwart van de tijd, en dan voelt de rol sneller
+aan dan hij is. Met de huidige curves is er na een kwart ongeveer de helft
+afgelegd, en kruipt de rol in het laatste kwart nog nauwelijks door.
+
+Er zijn acht curves, en elke trekking kiest er een andere. Zo ziet de rol
+niet elke keer hetzelfde uit.
+
 ### Je ziet de uitkomst pas als de rol stopt
 
 Tijdens het draaien van het rad en tijdens het draaien van de rol staat
@@ -488,11 +502,17 @@ Tijdens het draaien van het rad en tijdens het draaien van de rol staat
 
 - De rol verschijnt pas als het rad klaar is met draaien. Daarvoor stond hij
   al klaar, met de prijzen erop.
+- De rij begint met een aanloopblok zonder winnaar. Bij het begin van de rol
+  zie je dus alleen de prijsnamen, zonder dat er één is aangewezen.
 - Alle namen zijn tijdens het draaien even wit. De winnende prijs heeft
   alleen een `data-winner`-kenmerk, dat niets zichtbaar maakt. De app
   zoekt de winnaar op dat kenmerk, niet op de kleur.
 - Pas als de rol stilstaat, licht de winnaar op: hij springt een keer op en
   kleurt goud. Dat is het moment waarop je de prijs te weten komt.
+
+De rol blijft daarna nog 1,4 seconde stil staan voordat de popup komt. Zonder
+die pauze flitst de winnaar voorbij: de rol stopt en in hetzelfde moment
+verschijnt de popup over de rol heen.
 
 De winnaar bepalen we in twee stappen:
 
@@ -502,6 +522,20 @@ De winnaar bepalen we in twee stappen:
    venster ligt. Dat is de prijs die je landt, en dus de prijs in de popup.
 
 Zo kan de popup nooit iets anders zeggen dan wat er zichtbaar is.
+
+Een goud lijntje in het midden van het venster laat zien waar de rol
+stilstaat.
+
+### Een nieuwe build ophalen
+
+Tijdens het ontwikkelen wil je niet telkens de pagina handmatig verversen. De
+app vergelijkt daarom de geladen bundle met de bundle die op de server staat.
+Staat er een andere, dan herlaadt de pagina vanzelf.
+
+De server zet op `index.html` een `no-store`-header: dat bestand verwijst
+naar de nieuwe bestanden in `assets`, en anders laadt de browser het oude
+spel. De bestanden in `assets` hebben een hash in hun naam en mogen wel
+gecachet worden.
 
 Heb je niets gewonnen, dan blijft de rol verborgen en komt er meteen JAMMER.
 

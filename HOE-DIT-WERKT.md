@@ -459,9 +459,16 @@ Met 60% winkans en prijzen van 80/20 wordt dat 48% en 12%.
 
 ### De rol
 
-De rol toont de prijsnamen. De rij wordt herhaald tot er minstens drie blokken
-zijn, zodat de rol genoeg te scrollen heeft. De winnende prijs staat in het
-laatste blok.
+De rol toont de prijsnamen. De rij wordt herhaald tot er genoeg namen zijn voor
+de gewenste duur. Hoeveel dat precies is, rekent `reelBlocksForDuration` uit:
+
+```
+afstand = (duur in seconden × 520 px/s) + breedte van het venster
+```
+
+Bij 8 seconden en een venster van 680px moet de rol dus ruim 4800px afleggen.
+Met drie prijzen van 300px zijn dat zeven blokken van drie namen. Zo schuurt de
+rol netjes lang door, hoeveel prijzen je ook instelt.
 
 De rol stopt precies op de winnende prijs. Dat wordt berekend in
 `reelEndOffset`:
@@ -474,9 +481,29 @@ De breedtes komen uit de browser, want ze hangen af van de schermgrootte. Daarom
 staat de rol altijd in de DOM, ook als hij onzichtbaar is: anders kunnen we de
 breedtes niet meten en zou de rol op de verkeerde plek stoppen.
 
-Pas als de rol stilstaat, komt de popup. De naam in de popup wordt uit de DOM
-gelezen, op de plek die in het midden van het venster staat. Zo kan de popup
-nooit iets anders zeggen dan wat er zichtbaar is.
+### Je ziet de uitkomst pas als de rol stopt
+
+Tijdens het draaien van het rad en tijdens het draaien van de rol staat
+**niets** van de uitkomst in beeld:
+
+- De rol verschijnt pas als het rad klaar is met draaien. Daarvoor stond hij
+  al klaar, met de prijzen erop.
+- Alle namen zijn tijdens het draaien even wit. De winnende prijs heeft
+  alleen een `data-winner`-kenmerk, dat niets zichtbaar maakt. De app
+  zoekt de winnaar op dat kenmerk, niet op de kleur.
+- Pas als de rol stilstaat, licht de winnaar op: hij springt een keer op en
+  kleurt goud. Dat is het moment waarop je de prijs te weten komt.
+
+De winnaar bepalen we in twee stappen:
+
+1. `meetWinnaar` meet in de DOM hoe ver de laatste winnaar van het begin van de
+   strip af staat. Die waarde is de afstand die de rol moet afleggen.
+2. `closestToCenter` kijkt welke naam het dichtst bij het midden van het
+   venster ligt. Dat is de prijs die je landt, en dus de prijs in de popup.
+
+Zo kan de popup nooit iets anders zeggen dan wat er zichtbaar is.
+
+Heb je niets gewonnen, dan blijft de rol verborgen en komt er meteen JAMMER.
 
 ---
 

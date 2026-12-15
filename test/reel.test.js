@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   REEL_CURVES,
   buildReelPlan,
+  closestToCenter,
+  reelBlocksForDuration,
   reelEndOffset,
   reelProgress,
   reelSequence,
@@ -27,13 +29,12 @@ const items = [
   { label: 'Sinterklaas', winner: false }
 ];
 
-const ITEM = 260;
 const VENSTER = 560;
 
-test('de rol bevat minstens drie blokken met prijzen', () => {
+test('de rol bevat minstens acht blokken met prijzen', () => {
   const rij = reelSequence(items);
-  assert.equal(rij.length, 9);
-  assert.equal(rij.filter((item) => item.winner).length, 3);
+  assert.equal(rij.length, 24);
+  assert.equal(rij.filter((item) => item.winner).length, 8);
 });
 
 test('de rol is leeg zonder prijzen', () => {
@@ -48,10 +49,10 @@ test('de rol bevat alleen de gegeven prijzen', () => {
 
 test('de winnaar staat op de laatste plek van de herhaalde rij', () => {
   /*
-   *  De rij bestaat uit drie blokken met elk drie prijzen. De winnaar staat
+   *  De rij bestaat uit acht blokken met elk drie prijzen. De winnaar staat
    *  in het laatste blok, zodat de rol nog kan doorschuiven.
    */
-  assert.equal(winnerPosition(reelSequence(items)), 7);
+  assert.equal(winnerPosition(reelSequence(items)), 22);
 });
 
 test('de winnaar staat op de laatste plek in een rij van één blok', () => {
@@ -67,26 +68,17 @@ test('zonder winnaar is er geen winnende positie', () => {
 });
 
 test('de eindstand zet de winnaar precies in het midden van het venster', () => {
-  const winnerIndex = 1;
+  /*
+   *  De winnaar staat op 700 pixels vanaf het begin van de strip. De rol
+   *  moet het midden van het venster daarop zetten, dus schuift de rol
+   *  700 − 280 pixels terug.
+   */
   const endOffset = reelEndOffset({
-    items,
-    winnerIndex,
-    itemWidth: ITEM,
+    winnerOffset: 700,
     windowWidth: VENSTER
   });
 
-  /*
-   *  Het midden van de winnaar ligt op index winnerIndex. De rol schuift zo
-   *  ver dat dat middelpunt precies het midden van het venster wordt.
-   */
-  const winnerCentre = winnerIndex * ITEM + ITEM / 2;
-  assert.ok(Math.abs(endOffset - (winnerCentre - VENSTER / 2)) < 0.001, `eindstand is ${endOffset}`);
-});
-
-test('de eindstand schuift verder naarmate de winnaar later in de rij staat', () => {
-  const eerste = reelEndOffset({ items, winnerIndex: 0, itemWidth: ITEM, windowWidth: VENSTER });
-  const laatste = reelEndOffset({ items, winnerIndex: 2, itemWidth: ITEM, windowWidth: VENSTER });
-  assert.ok(laatste > eerste, 'de rol schuift niet verder voor een latere winnaar');
+  assert.ok(Math.abs(endOffset - (700 - VENSTER / 2)) < 0.001, `eindstand is ${endOffset}`);
 });
 
 test('de eindstand is negatief als de winnaar dicht bij het begin staat', () => {
@@ -95,31 +87,25 @@ test('de eindstand is negatief als de winnaar dicht bij het begin staat', () => 
    *  naam nog voor het venster liggen. Dan moet de rol terugschuiven.
    */
   const endOffset = reelEndOffset({
-    items,
-    winnerIndex: 0,
-    itemWidth: ITEM,
+    winnerOffset: 130,
     windowWidth: 800
   });
   assert.ok(endOffset < 0, `eindstand is ${endOffset}`);
 });
 
-test('zonder winnaar is de eindstand nul', () => {
-  const endOffset = reelEndOffset({ items, winnerIndex: -1, itemWidth: ITEM, windowWidth: VENSTER });
-  assert.equal(endOffset, 0);
-});
-
-test('zonder prijzen is de eindstand nul', () => {
-  const endOffset = reelEndOffset({ items: [], winnerIndex: 0, itemWidth: ITEM, windowWidth: VENSTER });
+test('zonder vensterbreedte is de eindstand nul', () => {
+  const endOffset = reelEndOffset({
+    winnerOffset: 700,
+    windowWidth: 0
+  });
   assert.equal(endOffset, 0);
 });
 
 test('het plan kiest een remcurve uit de lijst', () => {
   const plan = buildReelPlan({
-    items,
-    winnerIndex: 1,
-    durationMs: 3000,
-    itemWidth: ITEM,
+    winnerOffset: 700,
     windowWidth: VENSTER,
+    durationMs: 3000,
     random: seededRandom(4)
   });
   assert.ok(REEL_CURVES.some((curve) => curve.join() === plan.curve.join()), 'onbekende remcurve');
@@ -129,11 +115,9 @@ test('het plan gebruikt steeds een andere remcurve', () => {
   const gebruikt = new Set();
   for (let seed = 1; seed <= 30; seed += 1) {
     const plan = buildReelPlan({
-      items,
-      winnerIndex: 1,
-      durationMs: 3000,
-      itemWidth: ITEM,
+      winnerOffset: 700,
       windowWidth: VENSTER,
+      durationMs: 3000,
       random: seededRandom(seed)
     });
     gebruikt.add(plan.curve.join());
@@ -143,27 +127,44 @@ test('het plan gebruikt steeds een andere remcurve', () => {
 
 test('het plan duurt minstens 1,2 seconde', () => {
   const plan = buildReelPlan({
-    items,
-    winnerIndex: 1,
-    durationMs: 200,
-    itemWidth: ITEM,
+    winnerOffset: 700,
     windowWidth: VENSTER,
+    durationMs: 200,
     random: seededRandom(1)
   });
   assert.ok(plan.durationMs >= 1200, `de rol duurt ${plan.durationMs}ms`);
 });
 
-test('een plan zonder prijzen is leeg', () => {
+test('het plan houdt de gewenste duur aan', () => {
   const plan = buildReelPlan({
-    items: [],
-    winnerIndex: -1,
-    durationMs: 3000,
-    itemWidth: ITEM,
+    winnerOffset: 700,
     windowWidth: VENSTER,
+    durationMs: 8000,
+    random: seededRandom(1)
+  });
+  assert.equal(plan.durationMs, 8000);
+});
+
+test('de eindstand van het plan zet de winnaar in het midden', () => {
+  const plan = buildReelPlan({
+    winnerOffset: 700,
+    windowWidth: VENSTER,
+    durationMs: 3000,
+    random: seededRandom(1)
+  });
+  assert.ok(Math.abs(plan.endOffset - (700 - VENSTER / 2)) < 0.001, `eindstand is ${plan.endOffset}`);
+});
+
+test('een plan zonder venster is leeg', () => {
+  const plan = buildReelPlan({
+    winnerOffset: 700,
+    windowWidth: 0,
+    durationMs: 3000,
     random: seededRandom(1)
   });
   assert.deepEqual(plan.items, []);
   assert.equal(plan.endOffset, 0);
+  assert.equal(plan.durationMs, 0);
 });
 
 test('de voortgang loopt van nul naar een', () => {
@@ -199,4 +200,69 @@ test('de voortgang remt af aan het einde', () => {
    *  in de laatste helft minder. Dat is afremmen.
    */
   assert.ok(reelProgress(0.5, curve) > 0.5, 'de rol remt niet af');
+});
+
+test('een langere rol heeft meer blokken nodig', () => {
+  const kort = reelBlocksForDuration({ durationMs: 3000, itemWidth: 300, windowWidth: 680, itemCount: 3 });
+  const lang = reelBlocksForDuration({ durationMs: 12000, itemWidth: 300, windowWidth: 680, itemCount: 3 });
+
+  assert.ok(lang > kort, 'een langere rol heeft niet meer blokken');
+});
+
+test('de rol heeft altijd minstens twee blokken', () => {
+  const blokken = reelBlocksForDuration({ durationMs: 100, itemWidth: 300, windowWidth: 680, itemCount: 3 });
+  assert.ok(blokken >= 2, `er zijn ${blokken} blokken`);
+});
+
+test('de rol heeft genoeg namen voor de duur', () => {
+  const duur = 12000;
+  const itemWidth = 300;
+  const windowWidth = 680;
+  const itemCount = 3;
+
+  const blokken = reelBlocksForDuration({ durationMs: duur, itemWidth, windowWidth, itemCount });
+  const namen = blokken * itemCount;
+
+  /*
+   *  De rol moet het venster volledig voorbijschuiven in de gegeven tijd.
+   */
+  const afstand = namen * itemWidth;
+  const nodig = (duur / 1000) * 520 + windowWidth;
+
+  assert.ok(afstand >= nodig, `de rol is te kort: ${afstand} < ${nodig}`);
+});
+
+test('meer prijzen betekent minder blokken', () => {
+  const weinig = reelBlocksForDuration({ durationMs: 8000, itemWidth: 300, windowWidth: 680, itemCount: 3 });
+  const veel = reelBlocksForDuration({ durationMs: 8000, itemWidth: 300, windowWidth: 680, itemCount: 20 });
+
+  assert.ok(veel <= weinig, 'meer prijzen betekent niet minder blokken');
+});
+
+test('zonder prijzen zijn er geen blokken nodig', () => {
+  const blokken = reelBlocksForDuration({ durationMs: 8000, itemWidth: 300, windowWidth: 680, itemCount: 0 });
+  assert.equal(blokken, 0);
+});
+
+test('de naam die het dichtst bij het midden ligt, is de winnaar', () => {
+  const index = closestToCenter([100, 340, 900], 350);
+  assert.equal(index, 1);
+});
+
+test('de winnaar is de naam die het dichtst bij het midden ligt', () => {
+  /*
+   *  De rol staat stil met de winnaar precies in het midden. De naam die
+   *  het dichtst bij dat midden ligt, is dus de prijs die je won.
+   */
+  const index = closestToCenter([10, 320, 349, 900], 340);
+  assert.equal(index, 2);
+});
+
+test('een lege rij heeft geen winnaar', () => {
+  assert.equal(closestToCenter([], 340), -1);
+});
+
+test('de winnaar is ook met een halve pixel verschil nog de juiste', () => {
+  const index = closestToCenter([100, 339.5, 900], 340);
+  assert.equal(index, 1);
 });

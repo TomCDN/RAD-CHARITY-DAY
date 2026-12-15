@@ -63,66 +63,48 @@ export function reelProgress(progress: number, curve: readonly [number, number, 
  *  De eindstand van de rol.
  *
  *  De rol stopt zo dat de winnende prijs precies in het midden van het
- *  venster staat. Dat betekent: de rol schuift precies zover dat het middelpunt
- *  van het venster op het middelpunt van de winnende naam valt.
+ *  venster staat. De rol wordt met translateX naar links geschoven, dus de
+ *  te verschuiven afstand is:
  *
- *  De rij bestaat uit herhaalde blokken met alle prijzen. De winnaar komt in
- *  het laatste blok te staan, zodat de rol genoeg te scrollen heeft.
+ *      midden van de winnaar − midden van het venster
  *
- *  `itemWidth` is de breedte van één naam en `windowWidth` de breedte van het
- *  rolvenster. Die waarden komen uit de browser, want ze hangen af van de
- *  schermgrootte.
+ *  `winnerOffset` is de positie van het midden van de winnende naam, gemeten
+ *  in de DOM. Die waarde is altijd kloppen: de CSS bepaalt hoe breed een
+ *  naam is, niet de wiskunde.
  */
 export function reelEndOffset(options: {
-  items: ReelItem[];
-  winnerIndex: number;
-  itemWidth: number;
+  winnerOffset: number;
   windowWidth: number;
 }): number {
-  const { items, winnerIndex, itemWidth, windowWidth } = options;
+  const { winnerOffset, windowWidth } = options;
 
-  if (items.length === 0 || winnerIndex < 0) return 0;
+  if (windowWidth <= 0) return 0;
 
-  /*
-   *  Het midden van de winnende naam, gemeten vanaf het begin van de rij.
-   */
-  const winnerCentre = winnerIndex * itemWidth + itemWidth / 2;
-
-  /*
-   *  De rol moet het midden van het venster precies op dat punt zetten. De
-   *  strip wordt met translateX naar links geschoven, dus de te verschuiven
-   *  afstand is het midden van de winnaar min het midden van het venster.
-   */
-  return winnerCentre - windowWidth / 2;
+  return winnerOffset - windowWidth / 2;
 }
 
 /*
  *  Maakt het volledige plan voor de rol.
  */
 export function buildReelPlan(options: {
-  items: ReelItem[];
-  winnerIndex: number;
-  durationMs: number;
-  itemWidth: number;
+  winnerOffset: number;
   windowWidth: number;
+  durationMs: number;
   random?: () => number;
 }): ReelPlan {
   const random = options.random ?? Math.random;
-  const items = options.items;
 
-  if (items.length === 0) {
-    return { items, durationMs: 0, endOffset: 0, curve: REEL_CURVES[0] };
+  if (options.windowWidth <= 0) {
+    return { items: [], durationMs: 0, endOffset: 0, curve: REEL_CURVES[0] };
   }
 
   const curveIndex = Math.min(REEL_CURVES.length - 1, Math.floor(random() * REEL_CURVES.length));
 
   return {
-    items,
+    items: [],
     durationMs: Math.max(1200, options.durationMs),
     endOffset: reelEndOffset({
-      items,
-      winnerIndex: options.winnerIndex,
-      itemWidth: options.itemWidth,
+      winnerOffset: options.winnerOffset,
       windowWidth: options.windowWidth
     }),
     curve: REEL_CURVES[curveIndex]
@@ -130,12 +112,59 @@ export function buildReelPlan(options: {
 }
 
 /*
+ *  De snelheid van de rol, in pixels per seconde.
+ *
+ *  De rol schuurt met deze snelheid door de namen. De duur bepaalt daarmee
+ *  hoeveel prijzen er voorbijkomen: een langere rol toont meer namen.
+ */
+export const REEL_SPEED_PX_PER_SEC = 520;
+
+/*
+ *  Het aantal blokken dat de rol nodig heeft voor een gegeven duur.
+ *
+ *  Bij drie prijzen is een blok maar drie namen. Zonder deze berekening zou
+ *  de rol bij een korte duur in een halve seconde door het venster zijn. Met
+ *  deze berekening schuurt de rol netjes lang door, ongeacht het aantal
+ *  prijzen.
+ */
+export function reelBlocksForDuration(options: {
+  durationMs: number;
+  itemWidth: number;
+  windowWidth: number;
+  itemCount: number;
+}): number {
+  const { durationMs, itemWidth, windowWidth, itemCount } = options;
+
+  /*
+   *  Zonder bruikbare maten kunnen we niets berekenen. Dan nemen we een
+   *  verstandig aantal blokken, zodat de rol altijd bruikbaar is.
+   */
+  if (itemCount <= 0) return 0;
+  if (itemWidth <= 0 || windowWidth <= 0) return 8;
+
+  /*
+   *  De afstand die de rol aflegt in de gegeven tijd, plus het venster zelf:
+   *  de rol moet het venster volledig voorbijschuiven.
+   */
+  const distance = (durationMs / 1000) * REEL_SPEED_PX_PER_SEC;
+  const nodig = distance + windowWidth;
+
+  const namen = Math.ceil(nodig / itemWidth);
+  const blokken = Math.ceil(namen / itemCount);
+
+  /*
+   *  Minstens twee blokken, zodat de winnaar niet meteen al in beeld is.
+   */
+  return Math.max(2, Math.min(blokken, 200));
+}
+
+/*
  *  De namen die op de rol staan, in de volgorde waarin ze verschijnen.
  *
- *  De rij wordt herhaald tot er minstens drie volle blokken zijn, zodat de
- *  rol genoeg te scrollen heeft. De winnende prijs komt in het laatste blok.
+ *  De rij wordt herhaald tot er genoeg namen zijn voor de gewenste duur.
+ *  De winnende prijs komt in het laatste blok.
  */
-export function reelSequence(items: ReelItem[], minBlocks = 3): ReelItem[] {
+export function reelSequence(items: ReelItem[], minBlocks = 8): ReelItem[] {
   if (items.length === 0) return [];
 
   const blocks = Math.max(minBlocks, items.length);
@@ -162,4 +191,29 @@ export function winnerPosition(items: ReelItem[]): number {
     if (items[i].winner) return i;
   }
   return -1;
+}
+
+/*
+ *  Welke naam staat het dichtst bij het midden van het venster?
+ *
+ *  De app meet de namen in de DOM en geeft hier de middelpunten mee. Zo
+ *  rekenen we de winnaar op één plek, en niet in de browser zelf.
+ *
+ *  Geeft -1 terug als de rij leeg is.
+ */
+export function closestToCenter(centers: number[], windowCenter: number): number {
+  if (centers.length === 0) return -1;
+
+  let beste = 0;
+  let besteAfstand = Number.POSITIVE_INFINITY;
+
+  for (let i = 0; i < centers.length; i += 1) {
+    const afstand = Math.abs(centers[i] - windowCenter);
+    if (afstand < besteAfstand) {
+      besteAfstand = afstand;
+      beste = i;
+    }
+  }
+
+  return beste;
 }

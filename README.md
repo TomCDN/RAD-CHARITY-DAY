@@ -92,6 +92,15 @@ Na een winst draait er een **woordrol** met prijsnamen langs het scherm. Die
 rol stopt op de prijs die je wint, en pas als de rol stilstaat komt de popup
 met de uitkomst.
 
+Tijdens het draaien is de uitkomst **niet** te zien: de rol verschijnt pas
+als het rad klaar is met draaien, alle namen zijn dan even wit, en pas bij het
+stilstaan springt de winnaar op en kleurt hij goud. Zo komt de prijs pas te
+weten als de rol stopt.
+
+De rol draait 3 tot 20 seconden (in Instellingen → *Animatieduur prijsrol*,
+standaard 8). De rij wordt automatisch genoeg herhaald om die hele tijd te
+vullen, ongeacht hoeveel prijzen je hebt ingesteld.
+
 In Instellingen → **Prijzen** bepaal je zelf welke prijzen er zijn:
 
 - **+ Prijs toevoegen** zet een nieuwe prijs neer; de naam typen doe je zelf.
@@ -258,7 +267,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 93 tests: backend, protocol, firmwarelogica en het rad
+npm test                 # 151 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

@@ -110,8 +110,8 @@ button { cursor: pointer; }
  *  draaien.
  */
 .reel {
-  position:absolute;z-index:32;left:50%;bottom:60px;transform:translateX(-50%);
-  width:min(560px,86vw);display:flex;flex-direction:column;align-items:center;gap:7px;
+  position:absolute;z-index:32;left:50%;bottom:52px;transform:translateX(-50%);
+  width:min(680px,90vw);display:flex;flex-direction:column;align-items:center;gap:8px;
   animation:resultIn .45s ease-out;
 }
 /*
@@ -120,33 +120,53 @@ button { cursor: pointer; }
  */
 .reel-hidden { opacity:0;pointer-events:none; }
 .reel-label {
-  font-size:11px;letter-spacing:.24em;color:#d8ac4b;font-weight:800;
-  text-shadow:0 2px 8px rgba(0,0,0,.6);
+  font-size:12px;letter-spacing:.26em;color:#d8ac4b;font-weight:800;
+  text-shadow:0 2px 10px rgba(0,0,0,.8);
 }
 .reel-window {
-  position:relative;width:100%;height:66px;overflow:hidden;
-  background:linear-gradient(180deg, rgba(9,24,18,.94), rgba(16,37,29,.94));
-  border:2px solid #d8ac4b;border-radius:10px;
-  box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 22px rgba(216,172,75,.10);
+  position:relative;width:100%;height:92px;overflow:hidden;
+  background:linear-gradient(180deg, rgba(9,24,18,.96), rgba(16,37,29,.96));
+  border:2px solid #d8ac4b;border-radius:12px;
+  box-shadow:0 18px 44px rgba(0,0,0,.6), inset 0 0 26px rgba(216,172,75,.12);
 }
 /*  De schaduw aan de boven- en onderkant, zodat het midden opvalt. */
 .reel-window:before,.reel-window:after {
-  content:"";position:absolute;left:0;right:0;height:18px;z-index:2;pointer-events:none;
+  content:"";position:absolute;left:0;right:0;height:26px;z-index:2;pointer-events:none;
 }
-.reel-window:before { top:0;background:linear-gradient(180deg, rgba(9,24,18,.95), transparent); }
-.reel-window:after { bottom:0;background:linear-gradient(0deg, rgba(9,24,18,.95), transparent); }
-.reel-strip { display:flex;height:100%;align-items:center;will-change:transform; }
+.reel-window:before { top:0;background:linear-gradient(180deg, rgba(9,24,18,.98), transparent); }
+.reel-window:after { bottom:0;background:linear-gradient(0deg, rgba(9,24,18,.98), transparent); }
+.reel-strip {
+  display:flex;height:100%;align-items:center;will-change:transform;
+  /*  De strip moet zo breed zijn als alle namen bij elkaar, niet alleen zo
+   *  breed als het venster. Anders liggen de namen op elkaar. */
+  width:max-content;position:absolute;left:0;top:0;
+}
 .reel-item {
-  flex:0 0 260px;width:260px;text-align:center;
-  font-size:clamp(16px,2.1vw,25px);font-weight:800;letter-spacing:.04em;
-  color:#fff8e9;padding:0 10px;
+  flex:0 0 300px;width:300px;text-align:center;
+  font-size:clamp(19px,2.6vw,32px);font-weight:900;letter-spacing:.04em;
+  color:#fff8e9;padding:0 12px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}.reel-winner { color:#d8ac4b;text-shadow:0 0 18px rgba(216,172,75,.55); }
-.reel-done .reel-window { border-color:#64c889;box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 22px rgba(100,200,137,.14); }
+}
+.reel-winner {
+  color:#d8ac4b;text-shadow:0 0 22px rgba(216,172,75,.6);
+  animation:winnerGlow .7s ease-out;
+}
+.reel-done .reel-window { border-color:#64c889;box-shadow:0 18px 44px rgba(0,0,0,.6), inset 0 0 26px rgba(100,200,137,.16); }
+
+/*
+ *  De winnaar licht pas op als de rol stilstaat. Tijdens het draaien staat
+ *  hij gewoon als de andere namen: je ziet de uitkomst pas als de rol stopt.
+ */
+@keyframes winnerGlow {
+  0%   { transform:scale(1);    color:#fff8e9; text-shadow:none; }
+  45%  { transform:scale(1.18); color:#ffe9a8; text-shadow:0 0 34px rgba(255,233,168,.95); }
+  100% { transform:scale(1);    color:#d8ac4b; text-shadow:0 0 22px rgba(216,172,75,.6); }
+}
 
 @media (max-width:900px) {
-  .reel { bottom:66px;width:min(440px,92vw); }
-  .reel-window { height:56px; }
+  .reel { bottom:62px;width:min(460px,94vw); }
+  .reel-window { height:68px; }
+  .reel-item { flex-basis:220px;width:220px; }
 }
 
 .physical-button {
@@ -166,15 +186,19 @@ button { cursor: pointer; }
 }
 .statusbar strong { color:#d8ac4b; }
 
+/*
+ *  De uitslag-popup. Die zit bewust boven de rol en compact, zodat hij het
+ *  rad en de rol niet in de weg zit.
+ */
 .finish-overlay {
-  position:absolute;z-index:30;left:50%;top:38%;transform:translate(-50%,-50%);
-  text-align:center;min-width:min(560px,88vw);padding:26px 32px;
-  background:rgba(9,24,18,.9);border:1px solid rgba(216,172,75,.38);border-radius:18px;
-  backdrop-filter:blur(14px);box-shadow:0 30px 80px rgba(0,0,0,.55);
+  position:absolute;z-index:34;left:50%;bottom:186px;transform:translateX(-50%);
+  text-align:center;padding:12px 24px;
+  background:rgba(9,24,18,.92);border:1px solid rgba(216,172,75,.32);border-radius:14px;
+  backdrop-filter:blur(10px);box-shadow:0 18px 44px rgba(0,0,0,.55);
   animation:resultIn .4s ease-out;
 }
-.finish-overlay h1 { font-family:Georgia,serif;font-size:clamp(30px,4vw,52px);margin:0 0 8px;color:#fff8e9; }
-.finish-overlay p { color:#d8ac4b;font-size:clamp(15px,1.8vw,22px);font-weight:800;margin:0 0 18px;letter-spacing:.08em; }
+.finish-overlay h1 { font-family:Georgia,serif;font-size:clamp(20px,2.4vw,30px);margin:0 0 3px;color:#fff8e9; }
+.finish-overlay p { color:#d8ac4b;font-size:clamp(13px,1.4vw,17px);font-weight:800;margin:0 0 8px;letter-spacing:.06em; }
 .finish-overlay.win h1 { text-shadow:0 0 30px rgba(216,172,75,.5); }
 .won-prize { color:#fff8e9!important;font-size:clamp(20px,2.6vw,32px)!important;font-weight:900!important;text-shadow:0 0 24px rgba(216,172,75,.45); }
 .primary-button {
@@ -182,6 +206,8 @@ button { cursor: pointer; }
   color:white;font-weight:800;letter-spacing:.08em;padding:14px 22px;
   box-shadow:0 8px 24px rgba(181,37,50,.24);
 }
+/*  In de uitslag-popup is de knop kleiner, zodat de popup compact blijft. */
+.finish-overlay .primary-button { padding:9px 16px;font-size:13px; }
 
 .confetti { position:fixed;inset:0;z-index:29;overflow:hidden;pointer-events:none; }
 .confetti-piece { position:absolute;top:-20px;opacity:0;will-change:transform;animation-timing-function:linear;animation-iteration-count:infinite; }

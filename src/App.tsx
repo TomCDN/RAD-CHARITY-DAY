@@ -33,6 +33,8 @@ import {
 } from './prizes';
 import {
   buildReelPlan,
+  closestToCenter,
+  reelBlocksForDuration,
   reelProgress,
   reelSequence,
   winnerPosition
@@ -102,7 +104,7 @@ const defaultSettings: Settings = {
   hideTimerDuringRun: true,
   pocketCount: DEFAULT_POCKET_COUNT,
   prizes: DEFAULT_PRIZE_LIST,
-  reelDuration: 3
+  reelDuration: 8
 };
 
 function readSettings(): Settings {
@@ -163,20 +165,26 @@ export default function App() {
   const [spinDurationMs, setSpinDurationMs] = useState(4500);
   /*  De prijs die je won. Leeg zolang de rol nog niet is stilstaan. */
   const [wonPrize, setWonPrize] = useState<string>('');
-  /*  De rij prijsnamen die over het scherm scrolt. */
+  /*  De prijsnamen die op de rol staan: één blok met alle prijzen. */
+  const [reelBase, setReelBase] = useState<ReelItem[]>([]);
+  /*  De rij prijsnamen die over het scherm scrolt, herhaald tot ze lang genoeg is. */
   const [reelItems, setReelItems] = useState<ReelItem[]>([]);
   /*  De prijs waar de rol op stilstaat. */
   const [landedPrize, setLandedPrize] = useState<string>('');
+  /*
+   *  Op welke plek in de rij de rol stilstaat.
+   *
+   *  Die plek licht pas op als de rol stilstaat. Daarvoor is de winnaar
+   *  tijdens het draaien niet te zien: je hoort de uitkomst pas te weten
+   *  als de rol stopt.
+   */
+  const [landedIndex, setLandedIndex] = useState(-1);
   /*  Hoever de rol is doorgedraaid, in pixels. */
   const [reelOffset, setReelOffset] = useState(0);
-  /*  De eindstand van de rol. */
-  const [reelEndOffset, setReelEndOffset] = useState(0);
   /*  Hoelang de rol doorgaat. */
   const [reelDurationMs, setReelDurationMs] = useState(6000);
   /*  Is de rol zichtbaar? */
   const [reelVisible, setReelVisible] = useState(false);
-  /*  De remcurve waarmee de rol afremt. */
-  const [reelCurve, setReelCurve] = useState<readonly [number, number, number, number]>([0.15, 0.85, 0.25, 1]);
   const [rounds, setRounds] = useState<Round[]>(readRounds);
   const [serial, setSerial] = useState<SerialStatus>({
     status: 'disconnected',
@@ -290,35 +298,60 @@ export default function App() {
    *  De rol draait door tot hij stilstaat. Pas als de rol stilstaat, weten we
    *  welke prijs je landt en komt de popup te staan.
    *
-   *  De breedtes worden eerst gemeten. Dat kan pas als de namen op de rol
-   *  staan, dus dit effect wacht tot de items gezet zijn.
+   *  De eerste stap is de rij samenstellen. De rij wordt herhaald tot er
+   *  genoeg namen zijn voor de gewenste duur: met drie prijzen is een blok
+   *  maar drie namen, en zonder deze berekening schuurt de rol in een halve
+   *  seconde door het venster.
    */
   useEffect(() => {
-    if (gameState !== 'REELING' || reelItems.length === 0) return;
+    if (gameState !== 'REELING' || reelBase.length === 0) return;
 
     /*
      *  Zonder winnaar heeft de rol geen zin: er is geen prijs om op te
      *  landen. We sluiten de ronde dan meteen af met JAMMER.
      */
-    if (winnerPosition(reelItems) < 0) {
+    if (winnerPosition(reelBase) < 0) {
       setGameState('FINISHED');
       return;
     }
 
     const meting = measureReel();
-    const winnaarIndex = winnerPosition(reelItems);
 
-    const rolPlan = buildReelPlan({
-      items: reelItems,
-      winnerIndex: winnaarIndex,
+    const blokken = reelBlocksForDuration({
       durationMs: reelDurationMs,
       itemWidth: meting.itemWidth,
       windowWidth: meting.windowWidth,
-      random: defaultRandom
+      itemCount: reelBase.length
     });
 
-    setReelCurve(rolPlan.curve);
-    setReelEndOffset(rolPlan.endOffset);
+    setReelItems(reelSequence(reelBase, blokken));
+  }, [gameState, reelBase, reelDurationMs]);
+
+  /*
+   *  De rol zelf draait. Dit effect wacht tot de rij staat, zodat de
+   *  eindstand op de juiste rij berekend kan worden.
+   */
+  useEffect(() => {
+    if (gameState !== 'REELING' || reelItems.length === 0) return;
+
+    const meting = measureReel();
+
+    /*
+     *  De positie van de winnaar meten we in de DOM. De CSS bepaalt hoe
+     *  breed een naam is, niet de wiskunde: meten is dus altijd kloppen.
+     */
+    const winnaarOffset = meetWinnaar();
+    if (winnaarOffset === null) {
+      setGameState('FINISHED');
+      return;
+    }
+
+    const rolPlan = buildReelPlan({
+      winnerOffset: winnaarOffset,
+      windowWidth: meting.windowWidth,
+      durationMs: reelDurationMs,
+      random: defaultRandom
+    });
 
     const start = performance.now();
     let frame = 0;
@@ -336,10 +369,15 @@ export default function App() {
        *  De rol staat stil. De prijs waar hij op stilstaat is de winnaar.
        *  Die naam lezen we uit de DOM, zodat het altijd klopt met wat er
        *  zichtbaar is.
+       *
+       *  Pas nu de winnaar laten oplichten. Tijdens het draaien stond de
+       *  uitkomst niet in beeld: je hoort de prijs pas te weten als de rol
+       *  stopt.
        */
       const geland = gelandePrijs();
-      setLandedPrize(geland);
-      setWonPrize(geland);
+      setLandedIndex(geland.index);
+      setLandedPrize(geland.label);
+      setWonPrize(geland.label);
       setGameState('FINISHED');
 
       /*
@@ -347,7 +385,7 @@ export default function App() {
        *  stilstaat.
        */
       setRounds((current) => current.map((round, index) =>
-        index === current.length - 1 ? { ...round, prize: geland } : round
+        index === current.length - 1 ? { ...round, prize: geland.label } : round
       ));
     };
 
@@ -387,29 +425,55 @@ export default function App() {
   /*
    *  Welke prijs staat in het midden van het rolvenster?
    *
-   *  We lezen de naam die op die plek staat. Zo klopt de popup altijd met
-   *  wat de speler ziet, ook als de schermgrootte verandert.
+   *  We meten het midden van elke naam en rekenen uit welke het dichtst bij
+   *  het midden van het venster staat. Zo klopt de popup altijd met wat de
+   *  speler ziet, ook als de schermgrootte verandert.
+   *
+   *  Geeft de index in de rij terug, plus de naam. Met de index kunnen we
+   *  de naam laten oplichten zodra de rol stilstaat.
    */
-  function gelandePrijs(): string {
+  function gelandePrijs(): { index: number; label: string } {
     const venster = document.querySelector('.reel-window');
-    if (!venster) return '';
+    if (!venster) return { index: -1, label: '' };
 
-    const midden = venster.getBoundingClientRect().left + venster.getBoundingClientRect().width / 2;
+    const vensterBox = venster.getBoundingClientRect();
+    const midden = vensterBox.left + vensterBox.width / 2;
     const namen = [...document.querySelectorAll('.reel-item')];
 
-    let beste = '';
-    let besteAfstand = Number.POSITIVE_INFINITY;
-
-    for (const naam of namen) {
+    const middelpunten = namen.map((naam) => {
       const box = naam.getBoundingClientRect();
-      const afstand = Math.abs(box.left + box.width / 2 - midden);
-      if (afstand < besteAfstand) {
-        besteAfstand = afstand;
-        beste = naam.textContent ?? '';
-      }
-    }
+      return box.left + box.width / 2;
+    });
 
-    return beste;
+    const index = closestToCenter(middelpunten, midden);
+
+    return { index, label: index >= 0 ? (namen[index].textContent ?? '') : '' };
+  }
+
+  /*
+   *  Meet waar de winnende prijs staat, ten opzichte van het begin van de
+   *  strip.
+   *
+   *  Dat is precies de afstand die de rol moet afleggen. Omdat we de echte
+   *  DOM gebruiken, klopt het altijd: de CSS bepaalt de breedte van een
+   *  naam, niet de wiskunde.
+   *
+   *  De winnaar herkennen we aan het data-kenmerk, niet aan de kleur: de
+   *  kleur is pas zichtbaar als de rol stilstaat.
+   */
+  function meetWinnaar(): number | null {
+    const strip = document.querySelector('.reel-strip');
+    if (!strip) return null;
+
+    const winnaars = [...document.querySelectorAll('.reel-item[data-winner="true"]')];
+    if (winnaars.length === 0) return null;
+
+    /*  De laatste winnaar: daar stopt de rol. */
+    const laatste = winnaars[winnaars.length - 1];
+    const stripStart = strip.getBoundingClientRect().left;
+    const box = laatste.getBoundingClientRect();
+
+    return box.left + box.width / 2 - stripStart;
   }
 
   /*
@@ -534,10 +598,10 @@ export default function App() {
 
     /*
      *  De rol toont de prijsnamen. De winnende prijs komt op een willekeurige
-     *  plek, zodat het er telkens anders uitziet. De rij wordt herhaald, zodat
-     *  de rol genoeg te scrollen heeft.
+     *  plek, zodat het er telkens anders uitziet. Hoeveel namen erop staan
+     *  bepaalt het effect op de rol: het hangt af van de duur.
      */
-    const rolItems = reelSequence(buildReel(settings.prizes, prijs?.id ?? null, defaultRandom));
+    const rolItems = buildReel(settings.prizes, prijs?.id ?? null, defaultRandom);
 
     const plan = computeSpinPlan({
       isWinner,
@@ -550,11 +614,20 @@ export default function App() {
     setSpinCurve(plan.curve);
     setSpinDurationMs(plan.durationMs);
     setWheelRotation(plan.targetRotation);
+    setReelBase(rolItems);
+    /*
+     *  De eerste rij staat er meteen, zodat de breedte van een naam gemeten
+     *  kan worden. Het effect op de rol zet daarna de lange rij neer.
+     */
     setReelItems(rolItems);
     setReelOffset(0);
-    setReelEndOffset(0);
-    /*  Zonder winnaar blijft de rol verborgen. */
-    setReelVisible(isWinner && rolItems.length > 0);
+    setLandedIndex(-1);
+    setLandedPrize('');
+    /*
+     *  De rol blijft verborgen tot hij echt gaat draaien. Anders zie je de
+     *  prijsnamen al staan voordat het rad klaar is met draaien.
+     */
+    setReelVisible(false);
 
     /*
      *  Zodra het rad stilstaat, gaat de rol verder. De rol duurt langer dan
@@ -565,6 +638,7 @@ export default function App() {
      */
     const reelTimer = window.setTimeout(() => {
       setReelDurationMs(Math.round(settings.reelDuration * 1000));
+      setReelVisible(isWinner && rolItems.length > 0);
       setGameState('REELING');
     }, plan.durationMs);
 
@@ -604,9 +678,10 @@ export default function App() {
     setWon(null);
     setWonPrize('');
     setLandedPrize('');
+    setReelBase([]);
     setReelItems([]);
     setReelOffset(0);
-    setReelEndOffset(0);
+    setLandedIndex(-1);
     setReelVisible(false);
     setWheelRotation(0);
     setChance(100);
@@ -755,12 +830,14 @@ export default function App() {
           reelVisible ? '' : 'reel-hidden'
         }`}
       >
-        {/*  Zodra de popup er is, is het label overbodig: de popup zegt de prijs. */}
-        {!landedPrize && <div className="reel-label">DE PRIJZEN</div>}
         <div className="reel-window">
           <div className="reel-strip" style={{ transform: `translateX(${-reelOffset}px)` }}>
             {reelItems.map((item, index) => (
-              <span key={`${item.label}-${index}`} className={`reel-item ${item.winner ? 'reel-winner' : ''}`}>
+              <span
+                key={`${item.label}-${index}`}
+                className={`reel-item ${index === landedIndex ? 'reel-winner' : ''}`}
+                data-winner={item.winner ? 'true' : 'false'}
+              >
                 {item.label}
               </span>
             ))}
@@ -796,11 +873,7 @@ export default function App() {
           {won ? (
             <>
               <h1>GEFELICITEERD!</h1>
-              {landedPrize ? (
-                <p className="won-prize">{landedPrize}</p>
-              ) : (
-                <p>JE HEBT EEN PRIJS GEWONNEN!</p>
-              )}
+              {landedPrize ? <p className="won-prize">{landedPrize}</p> : <p>JE HEBT EEN PRIJS GEWONNEN!</p>}
             </>
           ) : (
             <>
@@ -842,9 +915,9 @@ export default function App() {
               <small>{settings.spinDuration.toFixed(1)} seconden</small>
             </label>
             <label>Animatieduur prijsrol
-              <input type="range" min="1.5" max="10" step="0.5" value={settings.reelDuration}
+              <input type="range" min="3" max="20" step="1" value={settings.reelDuration}
                 onChange={(event) => setSettings({ ...settings, reelDuration: Number(event.target.value) })} />
-              <small>{settings.reelDuration.toFixed(1)} seconden</small>
+              <small>{settings.reelDuration.toFixed(0)} seconden</small>
             </label>
             <label className="toggle-row">Sneeuwanimatie
               <input type="checkbox" checked={settings.snow} onChange={(event) => setSettings({ ...settings, snow: event.target.checked })} />

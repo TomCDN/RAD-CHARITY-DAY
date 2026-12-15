@@ -35,16 +35,23 @@ De standaardmoeilijkheid is aangescherpt: de winkans is `max(5, 100 - 200 × afw
 
 ## Het rad
 
-Het rad is verdeeld in **kleinere stukjes** die afwisselend PRIJS en JAMMER
-zijn. Het aantal stukjes is instelbaar (8 tot en met 24, standaard 16) via
-Instellingen. De verhouding tussen het aantal PRIJS- en JAMMER-stukjes komt
-exact overeen met de winkans, dus de kans op een prijs blijft kloppen.
+Het rad is een **naamrad van losse vakken** die afwisselend PRIJS en JAMMER
+zijn. Het aantal vakken is instelbaar (8 tot en met 20, standaard 20) via
+Instellingen. Elk vak is een eigen wig met één kleur en één eigen label, met
+een dunne lijn tussen elke twee vakken.
+
+Het maximum van 20 vakken is nodig omdat één PRIJS-vak op 20 vakken precies 5%
+is, de laagste kans die het spel kent.
+
+Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal
+vakken. Die waarde wordt op het scherm geto én gebruikt voor de trekking, dus
+het scherm en het rad kunnen nooit tegen elkaar in lopen.
 
 De uitkomst wordt bepaald voordat het rad gaat draaien, met de
 cryptografische generator `crypto.getRandomValues()`. Het spinverloop zelf
 varieert per trekking: een ander aantal omwentelingen, een andere remcurve,
-een iets andere duur en een landing willekeurig binnen het winnende stukje.
-Het rad ratelt tijdens het draaien, eerst snel en daarna steeds trager.
+een iets andere duur en een landing willekeurig binnen het winnende vak. Het
+rad ratelt tijdens het draaien, eerst snel en daarna steeds trager.
 
 De wiskunde staat in [src/wheel-spin.ts](src/wheel-spin.ts), met tests in
 [test/wheel-spin.test.js](test/wheel-spin.test.js). Meer uitleg staat in

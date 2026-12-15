@@ -304,38 +304,41 @@ Alle wiskunde rond het rad staat in [src/wheel-spin.ts](src/wheel-spin.ts).
 Die module gebruikt geen React en geen DOM, zodat de regels los te testen zijn
 in [test/wheel-spin.test.js](test/wheel-spin.test.js).
 
-### Het rad en de trekking
+### Het rad is een naamrad van losse vakken
 
-Alle wiskunde rond het rad staat in [src/wheel-spin.ts](src/wheel-spin.ts).
-Die module gebruikt geen React en geen DOM, zodat de regels los te testen zijn
-in [test/wheel-spin.test.js](test/wheel-spin.test.js).
+Het rad bestaat niet uit twee grote sectoren, maar uit **echte vakken** die
+afwisselend PRIJS en JAMMER zijn, net als op een naamrad. Het aantal vakken is
+instelbaar (8 tot en met 20, standaard 20).
 
-### Het rad is in kleinere stukjes verdeeld
+Elk vak is een eigen wig met één kleur en één eigen label. Twee vakken van
+dezelfde soort mogen aan elkaar grenzen, maar blijven elk een apart zichtbaar
+vak: er staat altijd een dunne lijn tussen. Het oogt dus als een naamrad, niet
+als een paar grote blokken met extra streepjes erin.
 
-Het rad bestaat niet uit twee grote sectoren, maar uit **kleinere stukjes** die
-afwisselend PRIJS en JAMMER zijn. Het aantal stukjes is instelbaar (8 tot en
-met 24, standaard 16).
+Het maximum van 20 vakken is geen willekeurige grens: bij 20 vakken is één
+PRIJS-vak precies 5%, de laagste kans die het spel kent. Met meer vakken zou het
+rad een lagere kans tonen dan de ondergrens van het spel.
 
-De stukjes liggen in **runs**: een groep stukjes van dezelfde soort die naast
-elkaar liggen. De verhouding tussen het aantal PRIJS- en JAMMER-stukjes komt
-exact overeen met de winkans:
+### Het rad bepaalt de kans
+
+De kans is niet los van het rad: het **aantal PRIJS-vakken gedeeld door het
+totale aantal vakken** is de werkelijke kans. Die waarde (`actualChance`) wordt
+op het scherm getoond én gebruikt voor de trekking. Daardoor kunnen het scherm
+en het rad nooit tegen elkaar in lopen.
 
 ```
-stukjes PRIJS / alle stukjes = winkans
+kans = aantal PRIJS-vakken / aantal vakken × 100%
 ```
 
-Daardoor blijft de kans op een prijs gelijk aan wat de speler te horen krijgt,
-terwijl het rad er onderbroken uitziet in plaats van als twee grote blokken.
+Omdat alle vakken even groot zijn, komt dat overeen met de hoek: het totale
+hoekdeel van de PRIJS-vakken is precies de winkans.
 
 De verdeling gebeurt in `buildWheel`:
 
-1. Het aantal stukjes van elke soort volgt uit de winkans.
-2. De stukjes worden verdeeld over runs van ongeveer drie stukjes.
-3. De runs worden om het rad heen afwisselend gelegd.
-
-Elke run krijgt een eigen rand, zodat de groepering zichtbaar blijft. De
-**labels** ("PRIJS" en "JAMMER") staan in de grootste run van die soort: met
-kleinere stukjes past er in elk stukje geen tekst.
+1. Het aantal vakken per soort volgt uit de winkans.
+2. De soort met de minste vakken wordt gelijkmatig over het rad verdeeld, met
+   de andere soort ertussen: zo wisselen PRIJS en JAMMER elkaar af.
+3. Elk vak krijgt zijn eigen label, passend geschaald en gedraaid.
 
 ### De winkans
 

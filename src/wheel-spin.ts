@@ -1,4 +1,4 @@
-/*
+﻿/*
  *  Wiskunde van het rad: winkans, trekking en het spinverloop.
  *
  *  Deze module is bewust vrij van React en van het DOM. Daardoor kunnen de
@@ -13,12 +13,16 @@ export const MIN_WIN_CHANCE = 5;
 export const MAX_WIN_CHANCE = 100;
 
 /*
- *  Het aantal stukjes waarover het rad wordt verdeeld. Meer stukjes betekent
- *  een fijnere verdeling van PRIJS en JAMMER.
+ *  Het aantal vakken van het rad. Het rad bestaat uit wiggen van dezelfde
+ *  grootte, afgewisseld PRIJS en JAMMER, net als een naamrad.
+ *
+ *  Het maximum is 20: bij 20 vakken is één PRIJS-vak precies 5%, de laagste
+ *  kans die het spel kent. Met meer vakken zou het rad een lagere kans tonen
+ *  dan de ondergrens van 5%.
  */
-export const MIN_SEGMENT_COUNT = 8;
-export const MAX_SEGMENT_COUNT = 24;
-export const DEFAULT_SEGMENT_COUNT = 16;
+export const MIN_POCKET_COUNT = 8;
+export const MAX_POCKET_COUNT = 20;
+export const DEFAULT_POCKET_COUNT = 20;
 
 /*
  *  Remcurves voor het rad. Alle control points liggen tussen 0 en 1, zodat
@@ -40,48 +44,40 @@ const MAX_TICKS = 70;
 
 /*
  *  Hoeveel ruimte vanaf de rand van een vak de landing vasthoudt. Zo komt de
- *  wijzer nooit precies op een grens tussen PRIJS en JAMMER terecht.
+ *  wijzer nooit precies op een grens tussen twee vakken terecht.
  */
 const EDGE_MARGIN_RATIO = 0.15;
 
+export type PocketKind = 'prize' | 'jammer';
+
 /*
- *  De gewenste lengte van een run, in stukjes. Met runs van ongeveer drie
- *  stukjes ziet het rad eruit als een klassiek prijsrad met meerdere vakken,
- *  maar blijft er voldoende ruimte over om elk vak te labelen.
+ *  Eén vak van het rad: een wig met één kleur. Twee vakken van dezelfde soort
+ *  mogen aan elkaar grenzen; elk blijft een eigen zichtbaar vak.
  */
-const TARGET_RUN_LENGTH = 3;
-
-export type SegmentKind = 'prize' | 'jammer';
-
-export type WheelSegment = {
-  /*  De positie van het stukje in het rad, vanaf 0. */
+export type WheelPocket = {
+  /*  De positie van het vak in het rad, vanaf 0. */
   index: number;
-  kind: SegmentKind;
-  /*  De hoek in graden waarmee het stukje begint. */
+  kind: PocketKind;
+  /*  De hoek in graden waarmee het vak begint. */
   startAngle: number;
-  /*  De hoek in graden waarmee het stukje eindigt. */
+  /*  De hoek in graden waarmee het vak eindigt. */
   endAngle: number;
-  /*  De grootte van het stukje in graden. */
+  /*  De grootte van het vak in graden. */
   sweep: number;
-  /*  De run waarin dit stukje ligt. */
-  runIndex: number;
-};
-
-export type WheelRun = {
-  index: number;
-  kind: SegmentKind;
-  startAngle: number;
-  endAngle: number;
-  sweep: number;
-  segments: WheelSegment[];
 };
 
 export type Wheel = {
-  segments: WheelSegment[];
-  runs: WheelRun[];
-  /*  Het aantal stukjes van elke soort. */
+  /*  De vakken van het rad, in volgorde met de klok mee. */
+  pockets: WheelPocket[];
+  /*  Het aantal vakken van elke soort. */
   prizeCount: number;
   jammerCount: number;
+  /*
+   *  De kans die het rad daadwerkelijk weergeeft: het aantal PRIJS-vakken
+   *  gedeeld door het totale aantal vakken. Dit is de waarheid: het scherm
+   *  toont deze kans en de trekking gebruikt dezelfde waarde.
+   */
+  actualChance: number;
 };
 
 export type SpinPlan = {
@@ -139,151 +135,113 @@ export function pickEasing(random: RandomSource = defaultRandom): EasingCurve {
 }
 
 /*
- *  Verdeelt het rad in kleinere stukjes.
+ *  Verdeelt het rad in wiggen.
  *
- *  Het rad bestaat uit een aantal runs: stukjes van dezelfde soort die naast
- *  elkaar liggen. De verhouding tussen het aantal PRIJS- en JAMMER-stukjes
- *  komt exact overeen met de winkans. Daardoor blijft de kans op een prijs
- *  gelijk aan wat de speler te horen krijgt, en ziet het rad er toch
- *  onderbroken uit in plaats van als twee grote sectoren.
+ *  Alle vakken zijn even groot. Het aantal PRIJS-vakken volgt uit de winkans,
+ *  waarna de soort met de minste vakken gelijkmatig over het rad wordt
+ *  verdeeld met de andere soort ertussen. Zo wisselen PRIJS en JAMMER elkaar
+ *  af, net als op een naamrad.
+ *
+ *  De kans die het rad weergeeft is het aantal PRIJS-vakken gedeeld door het
+ *  totale aantal vakken. Dat is de enige waarheid: het scherm toont deze
+ *  kans en de trekking gebruikt dezelfde waarde. Zo kan het scherm en het rad
+ *  nooit tegen elkaar in lopen.
  */
 export function buildWheel(options: {
   prizePercent: number;
-  segmentCount?: number;
-  random?: RandomSource;
+  pocketCount?: number;
 }): Wheel {
-  const random = options.random ?? defaultRandom;
-  const total = clamp(Math.round(options.segmentCount ?? DEFAULT_SEGMENT_COUNT), MIN_SEGMENT_COUNT, MAX_SEGMENT_COUNT);
+  const total = clamp(Math.round(options.pocketCount ?? DEFAULT_POCKET_COUNT), MIN_POCKET_COUNT, MAX_POCKET_COUNT);
   const prizePercent = clamp(options.prizePercent, 0, MAX_WIN_CHANCE);
 
-  /*
-   *  Het aantal stukjes van elke soort. We sturen af op het exacte percentage
-   *  door de rest over de grootste soort te verdelen.
-   */
-  const exactPrize = (total * prizePercent) / 100;
-  let prizeCount = Math.round(exactPrize);
+  /*  Het aantal vakken van elke soort. */
+  let prizeCount = Math.round((total * prizePercent) / 100);
   let jammerCount = total - prizeCount;
 
-  /*  Zorg dat beide soorten minstens één stukje krijgen, zolang de kans dat toelaat. */
-  if (prizeCount === 0 && prizePercent > 0) {
-    prizeCount = 1;
-    jammerCount = total - 1;
+  if (prizePercent >= 100) {
+    prizeCount = total;
+    jammerCount = 0;
+  } else if (prizePercent > 0) {
+    /*
+     *  Er is altijd minstens één PRIJS-vak. Bij 20 vakken is dat precies 5%,
+     *  de laagste kans die het spel kent; bij minder vakken ligt de kans van
+     *  één vak hoger.
+     */
+    if (prizeCount === 0) {
+      prizeCount = 1;
+      jammerCount = total - 1;
+    }
+  } else {
+    prizeCount = 0;
+    jammerCount = total;
   }
-  if (jammerCount === 0 && prizePercent < 100) {
-    jammerCount = 1;
-    prizeCount = total - 1;
-  }
+
+  const actualChance = (prizeCount / total) * 100;
+
+  /*  Alle vakken zijn even groot. */
+  const pocketAngle = 360 / total;
 
   /*
-   *  Het aantal runs per soort. Een run is een groep stukjes van dezelfde
-   *  soort die naast elkaar liggen. Met ongeveer drie stukjes per run ziet het
-   *  rad eruit als een klassiek prijsrad, maar blijft elk vak groot genoeg
-   *  om een label te dragen.
+   *  De volgorde. De soort met de minste vakken wordt gelijkmatig verspreid,
+   *  met de andere soort ertussen.
    */
-  const runCountFor = (count: number) => clamp(Math.round(count / TARGET_RUN_LENGTH), 1, count);
-  const prizeRuns = runCountFor(prizeCount);
-  const jammerRuns = runCountFor(jammerCount);
+  const minority = prizeCount <= jammerCount ? 'prize' : 'jammer';
+  const minorityCount = minority === 'prize' ? prizeCount : jammerCount;
+  const majority = minority === 'prize' ? 'jammer' : 'prize';
 
-  /*  Verdeel de stukjes over de runs: eerst gelijk, daarna de rest één voor één. */
-  const splitLengths = (count: number, runCount: number) => {
-    const perRun = Math.floor(count / runCount);
-    const remainder = count % runCount;
-    return Array.from({ length: runCount }, (_, i) => perRun + (i < remainder ? 1 : 0));
-  };
+  const order: PocketKind[] = new Array(total).fill(majority);
 
-  const lengthsByKind: Record<SegmentKind, number[]> = {
-    prize: splitLengths(prizeCount, prizeRuns),
-    jammer: splitLengths(jammerCount, jammerRuns)
-  };
-
-  /*
-   *  Schuif de soorten door elkaar heen, zodat PRIJS en JAMMER elkaar
-   *  afwisselen in plaats van in twee blokken bij elkaar te liggen.
-   */
-  const order: SegmentKind[] = [];
-  const queues: Record<SegmentKind, SegmentKind[]> = {
-    prize: Array.from({ length: prizeRuns }, () => 'prize'),
-    jammer: Array.from({ length: jammerRuns }, () => 'jammer')
-  };
-  while (queues.prize.length > 0 || queues.jammer.length > 0) {
-    if (queues.prize.length > 0) order.push(queues.prize.pop() as SegmentKind);
-    if (queues.jammer.length > 0) order.push(queues.jammer.pop() as SegmentKind);
-  }
-
-  /*  Leg de runs in die volgorde over het rad. */
-  const runs: WheelRun[] = [];
-  const cursor: Record<SegmentKind, number> = { prize: 0, jammer: 0 };
-  let angle = 0;
-
-  for (const kind of order) {
-    const lengths = lengthsByKind[kind];
-    const length = lengths[cursor[kind]] ?? 1;
-    cursor[kind] += 1;
-
-    const sweep = (length / total) * 360;
-    const segments: WheelSegment[] = Array.from({ length }, (_, i) => ({
-      index: 0,
-      kind,
-      startAngle: angle + (i * sweep) / length,
-      endAngle: angle + ((i + 1) * sweep) / length,
-      sweep: sweep / length,
-      runIndex: runs.length
-    }));
-
-    runs.push({
-      index: runs.length,
-      kind,
-      startAngle: angle,
-      endAngle: angle + sweep,
-      sweep,
-      segments
-    });
-
-    angle += sweep;
-  }
-
-  /*  Nummer de stukjes oplopend. */
-  const segments: WheelSegment[] = [];
-  for (const run of runs) {
-    for (const segment of run.segments) {
-      segments.push({ ...segment, index: segments.length, runIndex: run.index });
+  if (minorityCount > 0) {
+    const stap = total / minorityCount;
+    for (let k = 0; k < minorityCount; k += 1) {
+      const positie = Math.floor((k + 0.5) * stap);
+      order[Math.min(positie, total - 1)] = minority;
     }
   }
 
+  /*  Leg de vakken in die volgorde over het rad. */
+  const pockets: WheelPocket[] = [];
+  let angle = 0;
+
+  for (const kind of order) {
+    pockets.push({
+      index: pockets.length,
+      kind,
+      startAngle: angle,
+      endAngle: angle + pocketAngle,
+      sweep: pocketAngle
+    });
+
+    angle += pocketAngle;
+  }
+
   return {
-    segments,
-    runs,
+    pockets,
     prizeCount,
-    jammerCount
+    jammerCount,
+    actualChance
   };
 }
 
 /*
  *  De plek waar het rad stopt.
  *
- *  De landing ligt willekeurig binnen een stukje van de juiste soort, maar
+ *  De landing ligt willekeurig binnen een vak van de juiste soort, maar
  *  nooit op de rand. Zo ziet elke trekking er anders uit en blijft de
  *  uitkomst gegarandeerd het vak dat daadwerkelijk gewonnen is.
  */
 export function landingAngle(options: {
   isWinner: boolean;
-  prizePercent: number;
-  segmentCount?: number;
+  wheel: Wheel;
   random?: RandomSource;
 }): number {
   const random = options.random ?? defaultRandom;
-  const wheel = buildWheel({
-    prizePercent: options.prizePercent,
-    segmentCount: options.segmentCount,
-    random
-  });
-
-  const kind: SegmentKind = options.isWinner ? 'prize' : 'jammer';
-  const candidates = wheel.segments.filter((segment) => segment.kind === kind);
+  const kind: PocketKind = options.isWinner ? 'prize' : 'jammer';
+  const candidates = options.wheel.pockets.filter((pocket) => pocket.kind === kind);
 
   if (candidates.length === 0) {
-    const start = options.isWinner ? 0 : wheel.runs.find((run) => run.kind === 'jammer')?.startAngle ?? 0;
-    return start + 90;
+    /*  Er is geen vak van deze soort; de landing valt op de eerste plek. */
+    return 0;
   }
 
   const chosen = candidates[Math.floor(random() * candidates.length) % candidates.length];
@@ -354,17 +312,15 @@ export function buildTickSchedule(durationMs: number, totalAngle: number, curve:
  */
 export function computeSpinPlan(options: {
   isWinner: boolean;
-  prizePercent: number;
+  wheel: Wheel;
   currentRotation: number;
   baseDurationMs: number;
-  segmentCount?: number;
   random?: RandomSource;
 }): SpinPlan {
   const random = options.random ?? defaultRandom;
   const landing = landingAngle({
     isWinner: options.isWinner,
-    prizePercent: options.prizePercent,
-    segmentCount: options.segmentCount,
+    wheel: options.wheel,
     random
   });
 
@@ -397,13 +353,13 @@ export function pointerAngle(rotation: number): number {
 }
 
 /*
- *  In welk stukje staat de wijzer bij een gegeven rotatie?
- *  Geeft null terug als de hoek net op een grens tussen twee stukjes ligt.
+ *  In welk vak staat de wijzer bij een gegeven rotatie?
+ *  Geeft null terug als de hoek net op een grens tussen twee vakken ligt.
  */
-export function segmentAtAngle(wheel: Wheel, angle: number): WheelSegment | null {
+export function pocketAtAngle(wheel: Wheel, angle: number): WheelPocket | null {
   const normalized = ((angle % 360) + 360) % 360;
-  for (const segment of wheel.segments) {
-    if (normalized >= segment.startAngle && normalized < segment.endAngle) return segment;
+  for (const pocket of wheel.pockets) {
+    if (normalized >= pocket.startAngle && normalized < pocket.endAngle) return pocket;
   }
   return null;
 }
@@ -411,21 +367,13 @@ export function segmentAtAngle(wheel: Wheel, angle: number): WheelSegment | null
 /*
  *  Bepaalt hoe het label van een vak geplaatst moet worden.
  *
- *  Bij een smal vak (dus een lage winkans) past de tekst niet op de normale
- *  plek. Dan schaalt het label mee en komt het iets verder naar buiten te
- *  staan, zodat het altijd binnen het vak blijft en leesbaar is.
- */
-/*
- *  Bepaalt hoe het label van een vak geplaatst moet worden.
- *
  *  Een breed vak krijgt de tekst dwars over de boog ("tangential"). Bij een
- *  smal vak — dus een lage winkans — past die tekst niet. Dan loopt het label
- *  radiaal: van het midden van het rad naar de rand toe. Dat gebruikt de
- *  radiale ruimte, die altijd lang genoeg is, en blijft dus leesbaar.
+ *  smal vak past die tekst niet; dan loopt het label radiaal: van het midden
+ *  van het rad naar de rand toe, zoals de namen op een naamrad.
  */
 export type TextOrientation = 'tangential' | 'radial';
 
-export type SegmentText = {
+export type PocketLabel = {
   /*  De hoek in graden van het midden van het vak. */
   angle: number;
   /*  De afstand tot het midden van het rad. */
@@ -436,11 +384,11 @@ export type SegmentText = {
   orientation: TextOrientation;
 };
 
-const HUB_RADIUS = 58;
-const OUTER_RADIUS = 220;
-const MAX_FONT_SIZE = 34;
-const MIN_FONT_SIZE = 16;
-const BASE_RADIUS = 100;
+const HUB_RADIUS = 46;
+const OUTER_RADIUS = 236;
+const MAX_FONT_SIZE = 26;
+const MIN_FONT_SIZE = 11;
+const BASE_RADIUS = 150;
 
 /*  Een ruwe schatting van de tekstbreedte per fontgrootte. */
 function textWidthPerFontSize(label: string) {
@@ -461,9 +409,8 @@ function chordWidth(sweep: number, radius: number) {
 }
 
 /*
- *  Past het label dwars over het vak?
- *
- *  Dat is alleen zo als er ook echt een leesbare lettergrootte in past.
+ *  Past het label dwars over het vak? Dat is alleen zo als er ook echt een
+ *  leesbare lettergrootte in past.
  */
 function fitsTangential(sweep: number, label: string) {
   return textWidthPerFontSize(label) * MIN_FONT_SIZE <= chordWidth(sweep, BASE_RADIUS) * 0.92;
@@ -477,7 +424,7 @@ function layoutLabel(options: {
   endAngle: number;
   label: string;
   orientation: TextOrientation;
-}): SegmentText {
+}): PocketLabel {
   const sweep = Math.abs(options.endAngle - options.startAngle);
   const middle = (options.startAngle + options.endAngle) / 2;
 
@@ -490,68 +437,60 @@ function layoutLabel(options: {
     return { angle: middle, radius: BASE_RADIUS, fontSize, orientation: 'tangential' };
   }
 
-  /*  Radiaal: het label loopt van het midden naar de rand. */
+  /*
+   *  Radiaal: het label loopt van het midden naar de rand. De lettergrootte
+   *  wordt begrensd door de hoogte van het vak, zodat de tekst niet buiten
+   *  het vak komt te staan.
+   */
+  const radius = HUB_RADIUS + (OUTER_RADIUS - HUB_RADIUS) / 2;
   const available = OUTER_RADIUS - HUB_RADIUS;
+  const roomteInVak = chordWidth(sweep, radius) * 0.8;
   const fontSize = Math.max(
     MIN_FONT_SIZE,
-    Math.min(MAX_FONT_SIZE, available / textWidthPerFontSize(options.label))
+    Math.min(MAX_FONT_SIZE, available / textWidthPerFontSize(options.label), roomteInVak)
   );
+
   return {
     angle: middle,
-    radius: HUB_RADIUS + available / 2,
+    radius,
     fontSize,
     orientation: 'radial'
   };
 }
 
 /*
- *  Bepaalt de labels van beide soorten vakken.
+ *  De labels van alle vakken van het rad.
  *
- *  Met kleine stukjes past de tekst niet in elk stukje. Daarom krijgt elke
- *  *run* — een groep stukjes van dezelfde soort — één label. Zo blijft het
- *  rad overzichtelijk en is de tekst goed leesbaar.
+ *  Elk vak krijgt zijn eigen label, net als op een naamrad. Een breed vak
+ *  krijgt de tekst dwars over de boog; een smal vak krijgt de tekst radiaal.
  */
-export function computeWheelLabels(wheel: Wheel): { prize: SegmentText; jammer: SegmentText } {
-  const largestRun = (kind: SegmentKind) =>
-    wheel.runs.filter((run) => run.kind === kind).reduce<WheelRun | null>(
-      (best, run) => (best === null || run.sweep > best.sweep ? run : best),
-      null
-    );
+export function computeWheelLabels(wheel: Wheel): PocketLabel[] {
+  return wheel.pockets.map((pocket) => {
+    const label = pocket.kind === 'prize' ? 'PRIJS' : 'JAMMER';
+    const orientation: TextOrientation = fitsTangential(pocket.sweep, label) ? 'tangential' : 'radial';
 
-  const prizeRun = largestRun('prize');
-  const jammerRun = largestRun('jammer');
-
-  const labelFor = (run: WheelRun | null, label: string): SegmentText => {
-    if (run === null) {
-      return { angle: 180, radius: BASE_RADIUS, fontSize: MAX_FONT_SIZE, orientation: 'tangential' };
-    }
-
-    const middle = (run.startAngle + run.endAngle) / 2;
-    const orientation: TextOrientation = fitsTangential(run.sweep, label) ? 'tangential' : 'radial';
     return layoutLabel({
-      startAngle: run.startAngle,
-      endAngle: run.endAngle,
+      startAngle: pocket.startAngle,
+      endAngle: pocket.endAngle,
       label,
       orientation
     });
-  };
-
-  return {
-    prize: labelFor(prizeRun, 'PRIJS'),
-    jammer: labelFor(jammerRun, 'JAMMER')
-  };
+  });
 }
 
 /*
  *  De draaihoek van het label in SVG-graden.
  *
  *  Bij een radiaal label loopt de tekst van het midden naar de rand toe; bij
- *  een dwars label staat de tekst zoals op een echt rad. Op de linkerhelft
- *  wordt het label omgedraaid, zodat het nooit ondersteboven staat.
+ *  een dwars label staat de tekst zoals op een echt rad. Op de onderste
+ *  helft wordt het label omgedraaid, zodat het nooit ondersteboven staat.
  */
-export function labelRotation(text: SegmentText): number {
-  if (text.orientation === 'radial') return text.angle - 90;
+export function labelRotation(label: PocketLabel): number {
+  const raw = label.orientation === 'radial'
+    /*  Radiaal: op de onderste helft loopt de tekst de andere kant op. */
+    ? (label.angle > 90 && label.angle < 270 ? label.angle + 90 : label.angle - 90)
+    /*  Dwars: op de onderste helft staat de tekst omgedraaid. */
+    : (label.angle > 90 && label.angle < 270 ? label.angle + 180 : label.angle);
 
-  const flipped = text.angle > 90 && text.angle < 270;
-  return flipped ? text.angle + 180 : text.angle;
+  return ((raw % 360) + 360) % 360;
 }

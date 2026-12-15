@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   buildWheel,
   calculateWinChance,
@@ -7,17 +7,17 @@ import {
   decideWinner,
   defaultRandom,
   labelRotation,
-  DEFAULT_SEGMENT_COUNT,
-  MAX_SEGMENT_COUNT,
-  MIN_SEGMENT_COUNT,
+  DEFAULT_POCKET_COUNT,
+  MAX_POCKET_COUNT,
+  MIN_POCKET_COUNT,
   type EasingCurve,
-  type SegmentText,
+  type PocketLabel,
   type Wheel
 } from './wheel-spin';
 
-/*  Een label van een radsegment, op de juiste plek en passend geschaald. */
+/*  Een label van een radvak, op de juiste plek en passend geschaald. */
 function WheelLabel(props: {
-  text: SegmentText;
+  text: PocketLabel;
   fill: string;
   children: string;
 }) {
@@ -54,7 +54,7 @@ type Settings = {
   sound: boolean;
   testMode: boolean;
   hideTimerDuringRun: boolean;
-  segmentCount: number;
+  pocketCount: number;
 };
 type Round = {
   number: number;
@@ -72,7 +72,7 @@ const defaultSettings: Settings = {
   sound: true,
   testMode: false,
   hideTimerDuringRun: true,
-  segmentCount: DEFAULT_SEGMENT_COUNT
+  pocketCount: DEFAULT_POCKET_COUNT
 };
 
 function readSettings(): Settings {
@@ -120,6 +120,7 @@ export default function App() {
   const [measured, setMeasured] = useState<number | null>(null);
   const [chance, setChance] = useState(100);
   const [won, setWon] = useState<boolean | null>(null);
+  const [wheel, setWheel] = useState<Wheel>(() => buildWheel({ prizePercent: 100, pocketCount: DEFAULT_POCKET_COUNT }));
   const [wheelRotation, setWheelRotation] = useState(0);
   const [spinCurve, setSpinCurve] = useState<EasingCurve>([0.12, 0.58, 0.12, 1]);
   const [spinDurationMs, setSpinDurationMs] = useState(4500);
@@ -268,18 +269,28 @@ export default function App() {
       const stopped = startRef.current === null ? 0 : (performance.now() - startRef.current) / 1000;
       const deviation = Math.abs(stopped - settings.target);
       const exactChance = calculateWinChance(deviation, settings.coefficient);
-      const displayChance = Math.round(exactChance);
+
+      /*
+       *  Het rad bepaalt de werkelijke kans: het aantal PRIJS-vakken gedeeld
+       *  door het totale aantal vakken. We tonen die kans en gebruiken die ook
+       *  voor de trekking. Zo kunnen het scherm en het rad nooit tegen elkaar in
+       *  lopen.
+       */
+      const wheel = buildWheel({ prizePercent: exactChance, pocketCount: settings.pocketCount });
+      const displayChance = Math.round(wheel.actualChance);
+
       setElapsed(stopped);
       setMeasured(stopped);
       setChance(displayChance);
+      setWheel(wheel);
       tone(620, 0.12);
 
-      const isWinner = decideWinner(exactChance);
+      const isWinner = decideWinner(wheel.actualChance);
       setWon(isWinner);
       setGameState('RESULT');
 
       resultTimerRef.current = window.setTimeout(() => {
-        spinWheel(isWinner, displayChance, stopped);
+        spinWheel(isWinner, wheel, stopped);
       }, 1200);
     } else if (gameState === 'FINISHED') {
       resetGame();
@@ -290,15 +301,14 @@ export default function App() {
     handleButtonRef.current = handleButton;
   }, [handleButton]);
 
-  function spinWheel(isWinner: boolean, prizePercent: number, finalMeasuredTime: number) {
+  function spinWheel(isWinner: boolean, wheel: Wheel, finalMeasuredTime: number) {
     setGameState('SPINNING');
 
     const plan = computeSpinPlan({
       isWinner,
-      prizePercent,
+      wheel,
       currentRotation: wheelRotation,
       baseDurationMs: settings.spinDuration * 1000,
-      segmentCount: settings.segmentCount,
       random: defaultRandom
     });
 
@@ -311,7 +321,7 @@ export default function App() {
         number: rounds.length + 1,
         time: finalMeasuredTime,
         deviation: Math.abs(finalMeasuredTime - settings.target),
-        chance: prizePercent,
+        chance: Math.round(wheel.actualChance),
         won: isWinner
       };
       setRounds((current) => [...current, round]);
@@ -336,6 +346,8 @@ export default function App() {
     setMeasured(null);
     setWon(null);
     setWheelRotation(0);
+    setChance(100);
+    setWheel(buildWheel({ prizePercent: 100, pocketCount: settings.pocketCount }));
   }
 
   function simulateResult() {
@@ -343,19 +355,19 @@ export default function App() {
     if (!Number.isFinite(seconds) || seconds < 0) return;
     setElapsed(seconds);
     setMeasured(seconds);
+
     const exactChance = calculateWinChance(Math.abs(seconds - settings.target), settings.coefficient);
-    setChance(Math.round(exactChance));
-    const result = decideWinner(exactChance);
+    const wheel = buildWheel({ prizePercent: exactChance, pocketCount: settings.pocketCount });
+    setChance(Math.round(wheel.actualChance));
+    setWheel(wheel);
+
+    const result = decideWinner(wheel.actualChance);
     setWon(result);
     setGameState('RESULT');
-    resultTimerRef.current = window.setTimeout(() => spinWheel(result, Math.round(exactChance), seconds), 900);
+    resultTimerRef.current = window.setTimeout(() => spinWheel(result, wheel, seconds), 900);
   }
 
   const prizePercent = chance;
-  const wheel: Wheel = useMemo(
-    () => buildWheel({ prizePercent, segmentCount: settings.segmentCount }),
-    [prizePercent, settings.segmentCount]
-  );
   const wheelLabels = computeWheelLabels(wheel);
   const stats = {
     best: rounds.length ? Math.min(...rounds.map((r) => r.deviation)) : null,
@@ -434,29 +446,29 @@ export default function App() {
             }}
           >
             <svg viewBox="0 0 500 500" role="img" aria-label={`Rad: ${prizePercent}% prijs en ${100 - prizePercent}% jammer`}>
-              {wheel.segments.map((segment) => (
+              {/*
+                *  Elk vak is een eigen wig met één kleur en één eigen label,
+                *  net als op een naamrad.
+                */}
+              {wheel.pockets.map((pocket) => (
                 <path
-                  key={segment.index}
-                  d={describeArc(250, 250, 238, segment.startAngle, segment.endAngle)}
-                  fill={segment.kind === 'prize' ? '#D8AC4B' : '#8F202B'}
+                  key={pocket.index}
+                  d={describeArc(250, 250, 236, pocket.startAngle, pocket.endAngle)}
+                  fill={pocket.kind === 'prize' ? '#D8AC4B' : '#8F202B'}
                   stroke="#10251D"
-                  strokeWidth="2"
-                  strokeOpacity="0.5"
+                  strokeWidth="1.5"
                 />
               ))}
-              {wheel.runs.map((run) => (
-                <path
-                  key={`rand-${run.index}`}
-                  d={describeArc(250, 250, 238, run.startAngle, run.endAngle)}
-                  fill="none"
-                  stroke={run.kind === 'prize' ? '#FFF8E9' : '#D8AC4B'}
-                  strokeWidth="4"
-                  strokeOpacity="0.85"
-                />
+              {wheel.pockets.map((pocket, index) => (
+                <WheelLabel
+                  key={`label-${pocket.index}`}
+                  text={wheelLabels[index]}
+                  fill={pocket.kind === 'prize' ? '#103D2D' : '#FFF8E9'}
+                >
+                  {pocket.kind === 'prize' ? 'PRIJS' : 'JAMMER'}
+                </WheelLabel>
               ))}
-              <WheelLabel text={wheelLabels.prize} fill="#103D2D">PRIJS</WheelLabel>
-              <WheelLabel text={wheelLabels.jammer} fill="#FFF8E9">JAMMER</WheelLabel>
-              <circle cx="250" cy="250" r="44" fill="#103D2D" stroke="#D8AC4B" strokeWidth="8" />
+              <circle cx="250" cy="250" r="46" fill="#10251D" stroke="#D8AC4B" strokeWidth="7" />
               <circle cx="250" cy="250" r="8" fill="#FFF8E9" />
             </svg>
           </div>
@@ -522,10 +534,10 @@ export default function App() {
                 onChange={(event) => setSettings({ ...settings, coefficient: Number(event.target.value) })} />
               <small>P = max(5, 100 - {settings.coefficient} × |tijd - doel|)</small>
             </label>
-            <label>Aantal stukjes op het rad
-              <input type="range" min={MIN_SEGMENT_COUNT} max={MAX_SEGMENT_COUNT} step="1" value={settings.segmentCount}
-                onChange={(event) => setSettings({ ...settings, segmentCount: Number(event.target.value) })} />
-              <small>{settings.segmentCount} stukjes, verdeeld over PRIJS en JAMMER</small>
+            <label>Aantal vakken op het rad
+              <input type="range" min={MIN_POCKET_COUNT} max={MAX_POCKET_COUNT} step="1" value={settings.pocketCount}
+                onChange={(event) => setSettings({ ...settings, pocketCount: Number(event.target.value) })} />
+              <small>{settings.pocketCount} vakken, afwisselend PRIJS en JAMMER</small>
             </label>
             <label>Animatieduur rad
               <input type="range" min="2" max="8" step="0.5" value={settings.spinDuration}

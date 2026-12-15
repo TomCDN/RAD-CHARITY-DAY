@@ -268,8 +268,22 @@ export default function App() {
       }
     };
 
+    /*
+     *  Controleer bij het laden en bij elke keer dat je het tabblad weer
+     *  opent. Zo hoeft een oud tabblad niet met de hand ververst te
+     *  worden na een nieuwe build.
+     */
+    const opFocus = () => { void controleer(); };
+
     void controleer();
-    return () => { cancelled = true; };
+    window.addEventListener('focus', opFocus);
+    document.addEventListener('visibilitychange', opFocus);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', opFocus);
+      document.removeEventListener('visibilitychange', opFocus);
+    };
   }, [heeftBackend]);
 
   useEffect(() => {

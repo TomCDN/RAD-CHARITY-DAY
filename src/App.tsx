@@ -14,6 +14,29 @@ import {
   type PocketLabel,
   type Wheel
 } from './wheel-spin';
+import {
+  DEFAULT_PRIZE_LIST,
+  balanceChances,
+  buildReel,
+  makePrizeId,
+  namedPrizes,
+  pickPrize,
+  resolvedChances,
+  setPrizeChance,
+  totalChance,
+  updatePrizeChance,
+  useAutoChances,
+  useManualChances,
+  type Prize,
+  type PrizeList,
+  type ReelItem
+} from './prizes';
+import {
+  buildReelPlan,
+  reelProgress,
+  reelSequence,
+  winnerPosition
+} from './reel';
 
 /*  Een label van een radvak, op de juiste plek en passend geschaald. */
 function WheelLabel(props: {
@@ -40,7 +63,7 @@ function WheelLabel(props: {
   );
 }
 
-type GameState = 'READY' | 'RUNNING' | 'RESULT' | 'SPINNING' | 'FINISHED';
+type GameState = 'READY' | 'RUNNING' | 'RESULT' | 'SPINNING' | 'REELING' | 'FINISHED';
 type SerialStatus = {
   status: 'disconnected' | 'opening' | 'connected' | 'error';
   message: string;
@@ -55,6 +78,9 @@ type Settings = {
   testMode: boolean;
   hideTimerDuringRun: boolean;
   pocketCount: number;
+  prizes: PrizeList;
+  /*  Hoelang de rol met de prijzen doorgaat, in seconden. */
+  reelDuration: number;
 };
 type Round = {
   number: number;
@@ -62,6 +88,8 @@ type Round = {
   deviation: number;
   chance: number;
   won: boolean;
+  /*  Welke prijs je won. Leeg als je niets won. */
+  prize?: string;
 };
 
 const defaultSettings: Settings = {
@@ -72,7 +100,9 @@ const defaultSettings: Settings = {
   sound: true,
   testMode: false,
   hideTimerDuringRun: true,
-  pocketCount: DEFAULT_POCKET_COUNT
+  pocketCount: DEFAULT_POCKET_COUNT,
+  prizes: DEFAULT_PRIZE_LIST,
+  reelDuration: 3
 };
 
 function readSettings(): Settings {
@@ -80,6 +110,13 @@ function readSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem('c10-settings') || '{}');
     const settings = { ...defaultSettings, ...saved };
     if (saved.coefficient === 50) settings.coefficient = defaultSettings.coefficient;
+    /*
+     *  Oude installaties hebben nog geen prijzenlijst. Die vullen we met de
+     *  standaardprijzen, zodat het spel meteen werkt.
+     */
+    if (!saved.prizes || !Array.isArray(saved.prizes.prizes)) {
+      settings.prizes = DEFAULT_PRIZE_LIST;
+    }
     return settings;
   } catch {
     return defaultSettings;
@@ -124,6 +161,22 @@ export default function App() {
   const [wheelRotation, setWheelRotation] = useState(0);
   const [spinCurve, setSpinCurve] = useState<EasingCurve>([0.12, 0.58, 0.12, 1]);
   const [spinDurationMs, setSpinDurationMs] = useState(4500);
+  /*  De prijs die je won. Leeg zolang de rol nog niet is stilstaan. */
+  const [wonPrize, setWonPrize] = useState<string>('');
+  /*  De rij prijsnamen die over het scherm scrolt. */
+  const [reelItems, setReelItems] = useState<ReelItem[]>([]);
+  /*  De prijs waar de rol op stilstaat. */
+  const [landedPrize, setLandedPrize] = useState<string>('');
+  /*  Hoever de rol is doorgedraaid, in pixels. */
+  const [reelOffset, setReelOffset] = useState(0);
+  /*  De eindstand van de rol. */
+  const [reelEndOffset, setReelEndOffset] = useState(0);
+  /*  Hoelang de rol doorgaat. */
+  const [reelDurationMs, setReelDurationMs] = useState(6000);
+  /*  Is de rol zichtbaar? */
+  const [reelVisible, setReelVisible] = useState(false);
+  /*  De remcurve waarmee de rol afremt. */
+  const [reelCurve, setReelCurve] = useState<readonly [number, number, number, number]>([0.15, 0.85, 0.25, 1]);
   const [rounds, setRounds] = useState<Round[]>(readRounds);
   const [serial, setSerial] = useState<SerialStatus>({
     status: 'disconnected',
@@ -233,6 +286,75 @@ export default function App() {
     };
   }, [gameState]);
 
+  /*
+   *  De rol draait door tot hij stilstaat. Pas als de rol stilstaat, weten we
+   *  welke prijs je landt en komt de popup te staan.
+   *
+   *  De breedtes worden eerst gemeten. Dat kan pas als de namen op de rol
+   *  staan, dus dit effect wacht tot de items gezet zijn.
+   */
+  useEffect(() => {
+    if (gameState !== 'REELING' || reelItems.length === 0) return;
+
+    /*
+     *  Zonder winnaar heeft de rol geen zin: er is geen prijs om op te
+     *  landen. We sluiten de ronde dan meteen af met JAMMER.
+     */
+    if (winnerPosition(reelItems) < 0) {
+      setGameState('FINISHED');
+      return;
+    }
+
+    const meting = measureReel();
+    const winnaarIndex = winnerPosition(reelItems);
+
+    const rolPlan = buildReelPlan({
+      items: reelItems,
+      winnerIndex: winnaarIndex,
+      durationMs: reelDurationMs,
+      itemWidth: meting.itemWidth,
+      windowWidth: meting.windowWidth,
+      random: defaultRandom
+    });
+
+    setReelCurve(rolPlan.curve);
+    setReelEndOffset(rolPlan.endOffset);
+
+    const start = performance.now();
+    let frame = 0;
+
+    const move = (now: number) => {
+      const voortgang = Math.min(1, (now - start) / reelDurationMs);
+      setReelOffset(rolPlan.endOffset * reelProgress(voortgang, rolPlan.curve));
+
+      if (voortgang < 1) {
+        frame = requestAnimationFrame(move);
+        return;
+      }
+
+      /*
+       *  De rol staat stil. De prijs waar hij op stilstaat is de winnaar.
+       *  Die naam lezen we uit de DOM, zodat het altijd klopt met wat er
+       *  zichtbaar is.
+       */
+      const geland = gelandePrijs();
+      setLandedPrize(geland);
+      setWonPrize(geland);
+      setGameState('FINISHED');
+
+      /*
+       *  Pas nu de ronde afsluiten: de prijs is pas bekend als de rol
+       *  stilstaat.
+       */
+      setRounds((current) => current.map((round, index) =>
+        index === current.length - 1 ? { ...round, prize: geland } : round
+      ));
+    };
+
+    frame = requestAnimationFrame(move);
+    return () => cancelAnimationFrame(frame);
+  }, [gameState, reelItems, reelDurationMs]);
+
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.code !== 'Space' || event.repeat) return;
@@ -252,6 +374,69 @@ export default function App() {
     } catch {
       setPorts([]);
     }
+  }
+
+  /*
+   *  De prijzenlijst aanpassen. De lijst staat in de instellingen, zodat ze
+   *  bewaard blijft tussen de rondes door.
+   */
+  function setPrizes(next: PrizeList) {
+    setSettings((current) => ({ ...current, prizes: next }));
+  }
+
+  /*
+   *  Welke prijs staat in het midden van het rolvenster?
+   *
+   *  We lezen de naam die op die plek staat. Zo klopt de popup altijd met
+   *  wat de speler ziet, ook als de schermgrootte verandert.
+   */
+  function gelandePrijs(): string {
+    const venster = document.querySelector('.reel-window');
+    if (!venster) return '';
+
+    const midden = venster.getBoundingClientRect().left + venster.getBoundingClientRect().width / 2;
+    const namen = [...document.querySelectorAll('.reel-item')];
+
+    let beste = '';
+    let besteAfstand = Number.POSITIVE_INFINITY;
+
+    for (const naam of namen) {
+      const box = naam.getBoundingClientRect();
+      const afstand = Math.abs(box.left + box.width / 2 - midden);
+      if (afstand < besteAfstand) {
+        besteAfstand = afstand;
+        beste = naam.textContent ?? '';
+      }
+    }
+
+    return beste;
+  }
+
+  /*
+   *  Meet de breedte van één naam en van het rolvenster.
+   *
+   *  Die waarden zijn nodig om te berekenen hoe ver de rol moet schuiven om
+   *  precies op de winnende prijs te stoppen.
+   *
+   *  De breedte van een naam zit in de CSS, niet in de tekst zelf. Daarom
+   *  meten we de eerste naam; die heeft de volledige breedte.
+   */
+  function measureReel() {
+    const venster = document.querySelector('.reel-window');
+    const naam = document.querySelector('.reel-item');
+
+    const windowWidth = venster?.getBoundingClientRect().width ?? 0;
+    const itemWidth = naam?.getBoundingClientRect().width ?? 0;
+
+    /*
+     *  Zonder meting kunnen we niet verder schuiven. Dan blijft de rol staan
+     *  waar hij staat, in plaats van op een verkeerde plek te stoppen.
+     */
+    if (itemWidth <= 0 || windowWidth <= 0) {
+      return { itemWidth: 0, windowWidth: 0 };
+    }
+
+    return { itemWidth, windowWidth };
   }
 
   async function openPort(serialPath: string) {
@@ -340,6 +525,20 @@ export default function App() {
   function spinWheel(isWinner: boolean, wheel: Wheel, finalMeasuredTime: number) {
     setGameState('SPINNING');
 
+    /*
+     *  Heb je gewonnen? Dan bepalen we welke prijs je krijgt. De kans op
+     *  "iets winnen" komt uit het rad; welke prijs het is, hangt af van de
+     *  kansen die je bij de prijzen hebt ingesteld.
+     */
+    const prijs = isWinner ? pickPrize(settings.prizes, defaultRandom) : null;
+
+    /*
+     *  De rol toont de prijsnamen. De winnende prijs komt op een willekeurige
+     *  plek, zodat het er telkens anders uitziet. De rij wordt herhaald, zodat
+     *  de rol genoeg te scrollen heeft.
+     */
+    const rolItems = reelSequence(buildReel(settings.prizes, prijs?.id ?? null, defaultRandom));
+
     const plan = computeSpinPlan({
       isWinner,
       wheel,
@@ -351,17 +550,38 @@ export default function App() {
     setSpinCurve(plan.curve);
     setSpinDurationMs(plan.durationMs);
     setWheelRotation(plan.targetRotation);
+    setReelItems(rolItems);
+    setReelOffset(0);
+    setReelEndOffset(0);
+    /*  Zonder winnaar blijft de rol verborgen. */
+    setReelVisible(isWinner && rolItems.length > 0);
 
+    /*
+     *  Zodra het rad stilstaat, gaat de rol verder. De rol duurt langer dan
+     *  het rad, zodat je lekker kunt zien welke prijzen er voorbij komen.
+     *
+     *  Heb je niet gewonnen, dan is er geen prijs om op te landen. De rol
+     *  blijft dan staan: zonder winnaar heeft een rol geen betekenis.
+     */
+    const reelTimer = window.setTimeout(() => {
+      setReelDurationMs(Math.round(settings.reelDuration * 1000));
+      setGameState('REELING');
+    }, plan.durationMs);
+
+    /*
+     *  De ronde wordt pas afgesloten als de rol stilstaat. Dat gebeurt in het
+     *  effect op de rol.
+     */
     const finish = () => {
       const round: Round = {
         number: rounds.length + 1,
         time: finalMeasuredTime,
         deviation: Math.abs(finalMeasuredTime - settings.target),
         chance: Math.round(wheel.actualChance),
-        won: isWinner
+        won: isWinner,
+        prize: ''
       };
       setRounds((current) => [...current, round]);
-      setGameState('FINISHED');
       tone(isWinner ? 880 : 180, isWinner ? 0.5 : 0.35);
     };
 
@@ -373,6 +593,7 @@ export default function App() {
 
     const wheelTimer = window.setTimeout(finish, plan.durationMs);
     void wheelTimer;
+    void reelTimer;
   }
 
   function resetGame() {
@@ -381,6 +602,12 @@ export default function App() {
     setElapsed(0);
     setMeasured(null);
     setWon(null);
+    setWonPrize('');
+    setLandedPrize('');
+    setReelItems([]);
+    setReelOffset(0);
+    setReelEndOffset(0);
+    setReelVisible(false);
     setWheelRotation(0);
     setChance(100);
     setWheel(buildWheel({ prizePercent: 100, pocketCount: settings.pocketCount }));
@@ -445,6 +672,7 @@ export default function App() {
             {gameState === 'RUNNING' && 'Tijd loopt'}
             {gameState === 'RESULT' && 'Jouw resultaat'}
             {gameState === 'SPINNING' && 'De trekking'}
+            {gameState === 'REELING' && 'De prijzen rol(len)'}
             {gameState === 'FINISHED' && 'Uitslag'}
           </p>
           <div className={`timer ${gameState === 'RUNNING' ? 'running' : ''}`}>
@@ -513,6 +741,33 @@ export default function App() {
         </div>
       </section>
 
+      {/*
+        *  De woordrol. Die verschijnt als het rad klaar is met draaien en
+        *  toont de prijsnamen. De winnende prijs komt in het midden van het
+        *  venster te staan.
+        *
+        *  De rol staat altijd in de DOM, ook als hij niet zichtbaar is. Zo
+        *  kunnen we de breedtes meten en weet de rol precies hoe ver hij
+        *  moet schuiven.
+        */}
+      <div
+        className={`reel ${gameState === 'FINISHED' ? 'reel-done' : ''} ${
+          reelVisible ? '' : 'reel-hidden'
+        }`}
+      >
+        {/*  Zodra de popup er is, is het label overbodig: de popup zegt de prijs. */}
+        {!landedPrize && <div className="reel-label">DE PRIJZEN</div>}
+        <div className="reel-window">
+          <div className="reel-strip" style={{ transform: `translateX(${-reelOffset}px)` }}>
+            {reelItems.map((item, index) => (
+              <span key={`${item.label}-${index}`} className={`reel-item ${item.winner ? 'reel-winner' : ''}`}>
+                {item.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {gameState === 'READY' && (
         <button className="physical-button" onClick={handleButton}>
           <span>DRUK</span>
@@ -541,7 +796,11 @@ export default function App() {
           {won ? (
             <>
               <h1>GEFELICITEERD!</h1>
-              <p>JE HEBT EEN PRIJS GEWONNEN!</p>
+              {landedPrize ? (
+                <p className="won-prize">{landedPrize}</p>
+              ) : (
+                <p>JE HEBT EEN PRIJS GEWONNEN!</p>
+              )}
             </>
           ) : (
             <>
@@ -582,6 +841,11 @@ export default function App() {
                 onChange={(event) => setSettings({ ...settings, spinDuration: Number(event.target.value) })} />
               <small>{settings.spinDuration.toFixed(1)} seconden</small>
             </label>
+            <label>Animatieduur prijsrol
+              <input type="range" min="1.5" max="10" step="0.5" value={settings.reelDuration}
+                onChange={(event) => setSettings({ ...settings, reelDuration: Number(event.target.value) })} />
+              <small>{settings.reelDuration.toFixed(1)} seconden</small>
+            </label>
             <label className="toggle-row">Sneeuwanimatie
               <input type="checkbox" checked={settings.snow} onChange={(event) => setSettings({ ...settings, snow: event.target.checked })} />
             </label>
@@ -595,6 +859,120 @@ export default function App() {
             <label className="toggle-row">Testmodus
               <input type="checkbox" checked={settings.testMode} onChange={(event) => setSettings({ ...settings, testMode: event.target.checked })} />
             </label>
+
+            {/*
+              *  De prijzen. Per prijs kun je een kans instellen. Laat je die
+              *  leeg, dan verdeelt het spel de kans automatisch over alle
+              *  prijzen, zodat het totaal op 100% uitkomt.
+              */}
+            <div className="prize-panel">
+              <h3>Prijzen</h3>
+              <p className="prize-help">
+                Na een winst draait de rol langs deze prijsnamen. De kans op "iets
+                winnen" komt uit je timing; hier stel je in welke prijs je
+                waarschijnlijk wint.
+              </p>
+
+              <div className="prize-list">
+                {settings.prizes.prizes.map((prize, index) => {
+                  const kans = resolvedChances(settings.prizes)[index];
+                  const automatisch = prize.chance === null;
+
+                  return (
+                    <div key={prize.id} className="prize-row">
+                      <input
+                        type="text"
+                        className="prize-name"
+                        placeholder={`Prijs ${index + 1}`}
+                        value={prize.name}
+                        onChange={(event) => setPrizes({
+                          ...settings.prizes,
+                          prizes: settings.prizes.prizes.map((item) =>
+                            item.id === prize.id ? { ...item, name: event.target.value } : item
+                          )
+                        })}
+                      />
+                      <div className="prize-chance">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          disabled={automatisch}
+                          value={automatisch ? '' : (prize.chance ?? '')}
+                          placeholder="auto"
+                          onChange={(event) => {
+                            const waarde = Number(event.target.value);
+                            if (!Number.isFinite(waarde)) return;
+                            setPrizes(balanceChances(updatePrizeChance(settings.prizes, prize.id, waarde)));
+                          }}
+                        />
+                        <span className="prize-percent">%</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="prize-auto"
+                        title={automatisch ? 'Handmatige kans' : 'Automatische kans'}
+                        onClick={() => setPrizes(balanceChances(setPrizeChance(
+                          settings.prizes,
+                          prize.id,
+                          automatisch ? Math.round(kans * 10) / 10 : null
+                        )))}
+                      >
+                        {automatisch ? 'auto' : 'vast'}
+                      </button>
+                      <button
+                        type="button"
+                        className="prize-remove"
+                        title="Prijs verwijderen"
+                        disabled={settings.prizes.prizes.length <= 1}
+                        onClick={() => setPrizes({
+                          ...settings.prizes,
+                          prizes: settings.prizes.prizes.filter((item) => item.id !== prize.id)
+                        })}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="button-row">
+                <button
+                  onClick={() => setPrizes({
+                    ...settings.prizes,
+                    prizes: [...settings.prizes.prizes, { id: makePrizeId(settings.prizes.prizes), name: '', chance: null }]
+                  })}
+                >
+                  + Prijs toevoegen
+                </button>
+              </div>
+
+              <div className="prize-summary">
+                {settings.prizes.manual ? (
+                  <>
+                    <span className={`prize-total ${Math.round(totalChance(settings.prizes)) === 100 ? 'ok' : 'warn'}`}>
+                      Totaal: {Math.round(totalChance(settings.prizes) * 10) / 10}%
+                    </span>
+                    <button
+                      onClick={() => setPrizes(useAutoChances(settings.prizes))}
+                    >
+                      Automatisch verdelen
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="prize-total ok">Automatisch: elke prijs {Math.round((100 / Math.max(1, namedPrizes(settings.prizes.prizes).length)) * 10) / 10}%</span>
+                    <button
+                      onClick={() => setPrizes(useManualChances(settings.prizes))}
+                    >
+                      Kansen zelf instellen
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
 
             {backendBereikbaar ? (
               <div className="serial-panel">

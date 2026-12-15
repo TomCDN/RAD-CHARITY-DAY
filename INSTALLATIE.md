@@ -315,7 +315,9 @@ In het tandwiel kun je aanpassen:
 - Doeltijd
 - Kansverlaging
 - Radanimatieduur
+- Animatieduur prijsrol
 - Aantal vakken op het rad
+- Prijzen
 - Sneeuw
 - Geluid
 - Tijd verbergen tijdens het tellen
@@ -334,6 +336,25 @@ Met de standaardinstelling is de kans 60% bij 0,20 seconde afwijking en minimaal
 **Aantal vakken op het rad** bepaalt hoeveel vakjes het rad heeft (8 tot en met 20, standaard 20). Elk vak is een eigen wig met één kleur en één eigen label, net als op een naamrad; PRIJS en JAMMER wisselen elkaar af. Het maximum van 20 is nodig, want één PRIJS-vak op 20 vakken is precies 5% — de laagste kans die het spel kent.
 
 Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal vakken. Die waarde wordt op het scherm getoond én gebruikt voor de trekking, dus het scherm en het rad kunnen nooit tegen elkaar in lopen.
+
+### Prijzen instellen
+
+Onder Instellingen → **Prijzen** bepaal je welke prijzen je kunt winnen.
+
+1. Druk op **+ Prijs toevoegen** voor een nieuwe prijs.
+2. Typ de naam, bijvoorbeeld *Chocolade*.
+3. Per prijs zie je een kansveld en een knop:
+   - **auto** — het spel verdeelt de kans automatisch. Elke prijs krijgt evenveel en de totalen komen op 100%.
+   - **vast** — jij bepaalt de kans zelf. De laatste prijs krijgt het restje, zodat het totaal precies 100% is.
+4. Druk op **Automatisch verdelen** om terug te keren naar de automatische verdeling.
+
+De kans op "iets winnen" komt uit je timing. De kansen bij de prijzen bepalen alleen **welke** prijs je wint. Met 60% winkans en prijzen van 80/20 wint je 48% van alle trekkingen de eerste prijs en 12% de tweede.
+
+### De prijsrol
+
+Na een winst draait er een rol met prijsnamen langs het scherm. Die rol stopt op de prijs die je wint; pas als de rol stilstaat komt de popup met de uitkomst. De duur van de rol stel je in met **Animatieduur prijsrol** (standaard 3 seconden).
+
+Heb je niet gewonnen, dan draait de rol niet en krijg je meteen JAMMER.
 
 ## 10. De app online zetten (Vercel)
 

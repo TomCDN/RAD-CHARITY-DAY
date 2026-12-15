@@ -410,6 +410,74 @@ van het midden van het rad naar de rand toe.
 Elk vak kiest zelf zijn richting. Zo blijft "PRIJS" ook bij 5% leesbaar, zonder
 dat het "JAMMER" er daardoor onleesbaar van wordt.
 
+## 8c. De prijzen en de prijsrol
+
+De prijzen staan in [src/prizes.ts](src/prizes.ts), de rol in
+[src/reel.ts](src/reel.ts). Beide modules zijn vrij van React en van het DOM,
+dus alle regels zijn los te testen.
+
+### Twee kansen, niet één
+
+Het spel houdt twee dingen uit elkaar:
+
+| Wat | Waar vandaan komt | Wat het betekent |
+|---|---|---|
+| kans op "iets winnen" | de timing, via `calculateWinChance` | heb je gewonnen of niet |
+| kans per prijs | jouw instellingen | welke prijs je wint |
+
+De rol wordt pas gedraaid als je gewonnen hebt. Welke prijs je landt, hangt
+alleen af van de kansen bij de prijzen.
+
+### De automatische verdeling
+
+Laat je de kans van een prijs leeg, dan deelt het spel de 100% gelijk op. De
+laatste prijs krijgt het restje, zodat de som precies 100% blijft:
+
+```
+kans per prijs = 100 / aantal prijzen
+```
+
+Bij 3 prijzen wordt dat 33,3% / 33,3% / 33,4%. Bij 7 prijzen:
+14,3% / 14,3% / 14,3% / 14,3% / 14,3% / 14,2% / 14,3%.
+
+### De handmatige kansen
+
+Bij handmatige kansen wordt het totaal kloppend gemaakt: `balanceChances` geeft
+het verschil aan de laatste prijs met een naam. Zo staat er nooit 99,9% of
+101,2% in beeld.
+
+### Het kiezen van de winnaar
+
+`pickPrize` loopt de prijzen langs en pakt de eerste die binnen de willekeurige
+trek valt:
+
+```
+kans op prijs A = (kans A / totaal) × kans op "iets winnen"
+```
+
+Met 60% winkans en prijzen van 80/20 wordt dat 48% en 12%.
+
+### De rol
+
+De rol toont de prijsnamen. De rij wordt herhaald tot er minstens drie blokken
+zijn, zodat de rol genoeg te scrollen heeft. De winnende prijs staat in het
+laatste blok.
+
+De rol stopt precies op de winnende prijs. Dat wordt berekend in
+`reelEndOffset`:
+
+```
+eindstand = midden van de winnaar − midden van het rolvenster
+```
+
+De breedtes komen uit de browser, want ze hangen af van de schermgrootte. Daarom
+staat de rol altijd in de DOM, ook als hij onzichtbaar is: anders kunnen we de
+breedtes niet meten en zou de rol op de verkeerde plek stoppen.
+
+Pas als de rol stilstaat, komt de popup. De naam in de popup wordt uit de DOM
+gelezen, op de plek die in het midden van het venster staat. Zo kan de popup
+nooit iets anders zeggen dan wat er zichtbaar is.
+
 ---
 
 ## 9. Wat er nodig is om het te laten werken

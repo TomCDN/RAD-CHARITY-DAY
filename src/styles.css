@@ -105,6 +105,50 @@ button { cursor: pointer; }
 }
 .pointer:after { content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:#d8ac4b;left:-6px;top:-40px; }
 
+/*
+ *  De woordrol met de prijsnamen. De rol verschijnt als het rad klaar is met
+ *  draaien.
+ */
+.reel {
+  position:absolute;z-index:32;left:50%;bottom:60px;transform:translateX(-50%);
+  width:min(560px,86vw);display:flex;flex-direction:column;align-items:center;gap:7px;
+  animation:resultIn .45s ease-out;
+}
+/*
+ *  De rol staat altijd in de DOM, zodat de breedtes gemeten kunnen worden.
+ *  Onzichtbaar maken doe je met opacity, zodat de meting klopt.
+ */
+.reel-hidden { opacity:0;pointer-events:none; }
+.reel-label {
+  font-size:11px;letter-spacing:.24em;color:#d8ac4b;font-weight:800;
+  text-shadow:0 2px 8px rgba(0,0,0,.6);
+}
+.reel-window {
+  position:relative;width:100%;height:66px;overflow:hidden;
+  background:linear-gradient(180deg, rgba(9,24,18,.94), rgba(16,37,29,.94));
+  border:2px solid #d8ac4b;border-radius:10px;
+  box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 22px rgba(216,172,75,.10);
+}
+/*  De schaduw aan de boven- en onderkant, zodat het midden opvalt. */
+.reel-window:before,.reel-window:after {
+  content:"";position:absolute;left:0;right:0;height:18px;z-index:2;pointer-events:none;
+}
+.reel-window:before { top:0;background:linear-gradient(180deg, rgba(9,24,18,.95), transparent); }
+.reel-window:after { bottom:0;background:linear-gradient(0deg, rgba(9,24,18,.95), transparent); }
+.reel-strip { display:flex;height:100%;align-items:center;will-change:transform; }
+.reel-item {
+  flex:0 0 260px;width:260px;text-align:center;
+  font-size:clamp(16px,2.1vw,25px);font-weight:800;letter-spacing:.04em;
+  color:#fff8e9;padding:0 10px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}.reel-winner { color:#d8ac4b;text-shadow:0 0 18px rgba(216,172,75,.55); }
+.reel-done .reel-window { border-color:#64c889;box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 22px rgba(100,200,137,.14); }
+
+@media (max-width:900px) {
+  .reel { bottom:66px;width:min(440px,92vw); }
+  .reel-window { height:56px; }
+}
+
 .physical-button {
   position:absolute;z-index:8;left:50%;bottom:54px;transform:translateX(-50%);
   width:92px;height:92px;border-radius:50%;border:7px solid #d9bd73;
@@ -123,15 +167,16 @@ button { cursor: pointer; }
 .statusbar strong { color:#d8ac4b; }
 
 .finish-overlay {
-  position:absolute;z-index:30;left:50%;top:55%;transform:translate(-50%,-50%);
-  text-align:center;min-width:min(620px,90vw);padding:38px;
-  background:rgba(9,24,18,.88);border:1px solid rgba(216,172,75,.38);border-radius:18px;
+  position:absolute;z-index:30;left:50%;top:38%;transform:translate(-50%,-50%);
+  text-align:center;min-width:min(560px,88vw);padding:26px 32px;
+  background:rgba(9,24,18,.9);border:1px solid rgba(216,172,75,.38);border-radius:18px;
   backdrop-filter:blur(14px);box-shadow:0 30px 80px rgba(0,0,0,.55);
   animation:resultIn .4s ease-out;
 }
-.finish-overlay h1 { font-family:Georgia,serif;font-size:clamp(38px,5vw,68px);margin:0 0 8px;color:#fff8e9; }
-.finish-overlay p { color:#d8ac4b;font-size:clamp(16px,2vw,25px);font-weight:800;margin:0 0 24px;letter-spacing:.08em; }
+.finish-overlay h1 { font-family:Georgia,serif;font-size:clamp(30px,4vw,52px);margin:0 0 8px;color:#fff8e9; }
+.finish-overlay p { color:#d8ac4b;font-size:clamp(15px,1.8vw,22px);font-weight:800;margin:0 0 18px;letter-spacing:.08em; }
 .finish-overlay.win h1 { text-shadow:0 0 30px rgba(216,172,75,.5); }
+.won-prize { color:#fff8e9!important;font-size:clamp(20px,2.6vw,32px)!important;font-weight:900!important;text-shadow:0 0 24px rgba(216,172,75,.45); }
 .primary-button {
   border:1px solid #e0c276;border-radius:8px;background:linear-gradient(135deg,#b52532,#861923);
   color:white;font-weight:800;letter-spacing:.08em;padding:14px 22px;
@@ -178,8 +223,8 @@ button { cursor: pointer; }
 .modal label small { display:block;color:#d8ac4b;margin-top:5px; }
 .toggle-row { display:flex!important;justify-content:space-between;align-items:center; }
 .toggle-row input { width:18px;height:18px;accent-color:#d8ac4b; }
-.serial-panel,.simulation-panel { border-top:1px solid rgba(216,172,75,.15);margin-top:16px;padding-top:12px; }
-.serial-panel h3,.simulation-panel h3 { margin:0 0 8px;font-size:14px;color:#d8ac4b; }
+.serial-panel,.simulation-panel,.prize-panel { border-top:1px solid rgba(216,172,75,.15);margin-top:16px;padding-top:12px; }
+.serial-panel h3,.simulation-panel h3,.prize-panel h3 { margin:0 0 8px;font-size:14px;color:#d8ac4b; }
 .serial-panel p { font-size:13px; }
 .button-row { display:flex;gap:8px;margin:8px 0 14px; }
 .button-row button,.simulation-panel button,.danger-button { border:1px solid rgba(216,172,75,.28);background:rgba(255,255,255,.05);color:white;border-radius:7px;padding:9px 12px; }
@@ -190,6 +235,45 @@ button { cursor: pointer; }
 .log-button { color:#64c889; }
 .log-protocol { color:#d8ac4b; }
 .log-foreign { color:#f29aa0; }
+
+/*
+ *  Het paneel met de prijzen.
+ */
+.prize-help { font-size:12px;line-height:1.5;color:#aeb8af;margin:0 0 10px; }
+.prize-list { display:flex;flex-direction:column;gap:6px; }
+.prize-row { display:flex;align-items:center;gap:6px; }
+.prize-name {
+  flex:1 1 auto;min-width:0;background:rgba(0,0,0,.3);border:1px solid rgba(216,172,75,.22);
+  border-radius:7px;padding:8px 10px;color:#fff8e9;
+}
+.prize-name:focus { outline:none;border-color:#d8ac4b; }
+.prize-chance { position:relative;flex:0 0 74px;display:flex;align-items:center; }
+.prize-chance input {
+  width:100%;background:rgba(0,0,0,.3);border:1px solid rgba(216,172,75,.22);
+  border-radius:7px;padding:8px 22px 8px 10px;color:#fff8e9;text-align:right;
+}
+.prize-chance input:disabled { opacity:.45; }
+.prize-chance input:focus { outline:none;border-color:#d8ac4b; }
+.prize-percent { position:absolute;right:8px;font-size:12px;color:#d8ac4b;pointer-events:none; }
+.prize-auto,.prize-remove {
+  flex:0 0 auto;background:rgba(255,255,255,.05);border:1px solid rgba(216,172,75,.24);
+  border-radius:7px;color:#d8ac4b;padding:8px 9px;font-size:11px;letter-spacing:.06em;
+}
+.prize-auto:hover { border-color:#d8ac4b; }
+.prize-remove { color:#f29aa0;font-size:15px;line-height:1;padding:8px 11px; }
+.prize-remove:disabled { opacity:.35;cursor:not-allowed; }
+.prize-summary {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:10px;padding-top:10px;border-top:1px solid rgba(216,172,75,.12);
+}
+.prize-total { font-size:12px;font-weight:800;letter-spacing:.06em; }
+.prize-total.ok { color:#64c889; }
+.prize-total.warn { color:#f29aa0; }
+.prize-summary button {
+  background:rgba(255,255,255,.05);border:1px solid rgba(216,172,75,.24);
+  border-radius:7px;color:#fff8e9;padding:7px 10px;font-size:11px;
+}
+.prize-summary button:hover { border-color:#d8ac4b; }
 .modal > .primary-button { width:100%;margin-top:16px; }
 .stats-modal { width:min(680px,calc(100vw - 40px)); }
 .stat-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }

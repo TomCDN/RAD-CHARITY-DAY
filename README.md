@@ -86,6 +86,29 @@ Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal
 vakken. Die waarde wordt op het scherm geto én gebruikt voor de trekking, dus
 het scherm en het rad kunnen nooit tegen elkaar in lopen.
 
+## Prijzen en de prijsrol
+
+Na een winst draait er een **woordrol** met prijsnamen langs het scherm. Die
+rol stopt op de prijs die je wint, en pas als de rol stilstaat komt de popup
+met de uitkomst.
+
+In Instellingen → **Prijzen** bepaal je zelf welke prijzen er zijn:
+
+- **+ Prijs toevoegen** zet een nieuwe prijs neer; de naam typen doe je zelf.
+- Per prijs kun je een **kans** instellen.
+- Laat je de kans leeg (de knop staat op *auto*), dan verdeelt het spel de kans
+  automatisch: elke prijs krijgt evenveel en de totalen komen op 100%.
+- Wil je het zelf bepalen, druk dan op **Kansen zelf instellen**. De laatste
+  prijs krijgt het restje, zodat het totaal altijd precies 100% is.
+
+De kans op "iets winnen" komt uit je timing. De kansen bij de prijzen bepalen
+alleen **welke** prijs je wint: met 60% winkans en prijzen van 80/20 wint je
+48% van alle trekkingen de eerste prijs en 12% de tweede.
+
+De wiskunde staat in [src/prizes.ts](src/prizes.ts) en [src/reel.ts](src/reel.ts),
+met tests in [test/prizes.test.js](test/prizes.test.js) en
+[test/reel.test.js](test/reel.test.js).
+
 De uitkomst wordt bepaald voordat het rad gaat draaien, met de
 cryptografische generator `crypto.getRandomValues()`. Het spinverloop zelf
 varieert per trekking: een ander aantal omwentelingen, een andere remcurve,
@@ -253,6 +276,18 @@ sketch bouwt met de C++17-standaard die de Arduino-core gebruikt.
 ## Projectstructuur
 
 ```
+src/
+├── App.tsx            ← het spel, de instellingen en de schermopbouw
+├── wheel-spin.ts      ← wiskunde van het rad (kans, trekking, spinverloop)
+├── prizes.ts          ← de prijzen, hun kansen en de keuze van de winnaar
+└── reel.ts            ← de woordrol met de prijsnamen
+
+test/
+├── wheel-spin.test.js ← tests van het rad
+├── prizes.test.js     ← tests van de prijzen en hun kansen
+├── reel.test.js       ← tests van de rol
+└── serial-*.test.js   ← tests van de backend
+
 esp32/
 ├── christmas_button/        ← Arduino-sketch (mapnaam = sketchnaam)
 │   ├── christmas_button.ino

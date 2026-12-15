@@ -331,7 +331,9 @@ Met de standaardinstelling is de kans 60% bij 0,20 seconde afwijking en minimaal
 
 **Tijd verbergen tijdens het tellen** staat standaard aan. Na de startdruk toont de timer `--:--.--`; na de stopdruk wordt de gemeten tijd zichtbaar. Je kunt dit uitschakelen in Instellingen.
 
-**Aantal vakken op het rad** bepaalt hoeveel vakjes het rad heeft (6 tot en met 20, standaard 10). Elk vak is één aaneengesloten stuk van de cirkel met één kleur, en PRIJS en JAMMER wisselen elkaar af. De totale hoek van de PRIJS-vakken blijft exact gelijk aan de winkans, dus de kans op een prijs verandert niet.
+**Aantal vakken op het rad** bepaalt hoeveel vakjes het rad heeft (8 tot en met 20, standaard 20). Elk vak is een eigen wig met één kleur en één eigen label, net als op een naamrad; PRIJS en JAMMER wisselen elkaar af. Het maximum van 20 is nodig, want één PRIJS-vak op 20 vakken is precies 5% — de laagste kans die het spel kent.
+
+Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal vakken. Die waarde wordt op het scherm getoond én gebruikt voor de trekking, dus het scherm en het rad kunnen nooit tegen elkaar in lopen.
 
 ## 10. Problemen
 

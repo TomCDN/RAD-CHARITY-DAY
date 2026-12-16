@@ -313,6 +313,16 @@ button { cursor: pointer; }
 .main-prize-chance,.main-prize-tolerance { display:inline-block;width:150px;margin-right:12px; }
 .main-prize-note { display:block;font-size:11px;color:#93a198;margin-top:2px; }
 
+/*
+ *  De kindermodus. Eigen kleur, zodat hij meteen herkenbaar is.
+ */
+.kids-panel { border:1px solid rgba(120,184,148,.3);border-radius:10px;padding:12px;background:rgba(120,184,148,.05); }
+.kids-panel h3 { color:#8fd6ac; }
+.kids-panel h4 { margin:14px 0 6px;font-size:12px;color:#8fd6ac;letter-spacing:.04em; }
+.kids-coefficient { display:block;font-size:12px;color:#aeb8af;margin-bottom:6px; }
+.kids-coefficient .prize-chance { width:150px; }
+.kids-prizes { margin-top:10px;padding-top:10px;border-top:1px solid rgba(120,184,148,.18); }
+
 .prize-list { display:flex;flex-direction:column;gap:6px; }
 .prize-row { display:flex;align-items:center;gap:6px; }
 .prize-name {
@@ -366,6 +376,20 @@ button { cursor: pointer; }
 .win-text { color:#d8ac4b;text-align:right; }.lose-text { color:#dd6a70;text-align:right; }
 /*  De hoofdprijs mag opvallender zijn dan een gewone prijs. */
 .main-text { color:#ffd76a;text-align:right;font-weight:900;text-shadow:0 0 16px rgba(216,172,75,.7); }
+
+/*
+ *  De badge van de kindermodus. Die staat in de statusbalk en boven de
+ *  timer, zodat je meteen ziet dat de volgende ronde makkelijker is.
+ */
+.kids-badge {
+  display:inline-block;margin-left:10px;padding:2px 8px;border-radius:999px;
+  background:rgba(120,184,148,.2);border:1px solid rgba(143,214,172,.6);
+  color:#8fd6ac;font-size:10px;letter-spacing:.14em;vertical-align:middle;
+}
+.kids-badge-large {
+  display:block;width:fit-content;margin:8px auto 0;padding:4px 12px;
+  font-size:11px;letter-spacing:.2em;
+}
 .danger-button { width:100%;color:#f29aa0;border-color:rgba(181,37,50,.5); }
 
 @keyframes snow { to { background-position:0 380px,17px 401px; } }

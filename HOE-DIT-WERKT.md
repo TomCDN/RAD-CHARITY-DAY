@@ -413,8 +413,9 @@ dat het "JAMMER" er daardoor onleesbaar van wordt.
 ## 8c. De prijzen en de prijsrol
 
 De prijzen staan in [src/prizes.ts](src/prizes.ts), de rol in
-[src/reel.ts](src/reel.ts). Beide modules zijn vrij van React en van het DOM,
-dus alle regels zijn los te testen.
+[src/reel.ts](src/reel.ts), de kindermodus in
+[src/kindermodus.ts](src/kindermodus.ts). Alle modules zijn vrij van React en
+van het DOM, dus alle regels zijn los te testen.
 
 ### Twee kansen, niet één
 
@@ -481,8 +482,44 @@ timing. De hoofdprijs zit binnen die winnende trekkingen.
 
 De rol toont de hoofdprijs ook mee, net als de gewone prijzen.
 
-### De rol
+### De kindermodus
 
+De kindermodus is een makkelijkere versie van het spel voor één ronde. Je zet
+hem aan met de **K-toets**; na de volgende ronde is het spel weer normaal.
+
+De kindermodus heeft drie verschillen met de gewone modus:
+
+1.  Een lagere kansverlaging per seconde afwijking. In de gewone modus is dat
+    200 (2% per seconde afwijking); voor kinderen staat het standaard op 50.
+2.  Een eigen prijzenlijst, standaard Snoep, Sticker en Ballon.
+3.  Geen hoofdprijs: die is alleen voor de gewone modus.
+
+De kans in de kindermodus wordt berekend in `calculateKidsWinChance`:
+
+```
+P = max(5, 100 − kansverlaging × |tijd − doel|)
+```
+
+Bij 1 seconde afwijking heeft een kind met de standaardinstelling nog 50%
+kans, waar een volwassene met de gewone instelling nog 5% heeft.
+
+De stand van de kindermodus wordt vastgelegd als de ronde begon. Druk je op
+K tijdens het tellen, dan geldt dat voor de volgende ronde: de lopende ronde
+verandert niet.
+
+Het scherm toont aan welke stand je zit:
+
+| Badge | Betekenis |
+|---|---|
+| `KINDERMODUS` | de lopende ronde speelt in de kindermodus |
+| `KINDERMODUS (VOLGENDE RONDE)` | de volgende ronde speelt in de kindermodus |
+
+Kun je beide badges tegelijk zien? Dan loopt er een kinderronde en staat er al
+een tweede klaar. De wachtrij wordt verbruikt zodra een ronde begint, en
+blijft daarna staan: druk je tijdens de ronde op K, dan speelt de ronde daarna
+in de kindermodus.
+
+### De rol
 De rol toont de prijsnamen. De rij bestaat uit een **aanloopblok** (alleen de
 prijzen, zonder winnaar) en daarna de blokken met de winnaar erin. De winnaar
 komt in het laatste blok, zodat de rol nog kan doorschuiven.

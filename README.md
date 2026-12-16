@@ -86,6 +86,34 @@ Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal
 vakken. Die waarde wordt op het scherm geto én gebruikt voor de trekking, dus
 het scherm en het rad kunnen nooit tegen elkaar in lopen.
 
+## De kindermodus
+
+Druk op **K** en de volgende ronde wordt een kinderronde: makkelijker tellen en
+een eigen prijzenlijst. Na die ene ronde is het spel weer normaal.
+
+In Instellingen → **Kindermodus** stel je in:
+
+- **Kansverlaging per seconde afwijking** — hoeveel kans je verliest per
+  seconde dat je afwijkt. In de gewone modus is dat 200 (2% per seconde);
+  voor kinderen staat het standaard op 50. Bij 1 seconde afwijking heeft een
+  kind dan nog 50% kans.
+- **Prijzen in de kindermodus** — een eigen lijst, standaard Snoep, Sticker en
+  Ballon. Je kunt ze net als de gewone prijzen aanpassen, toevoegen en per
+  prijs een kans instellen.
+
+In de kindermodus geldt geen hoofdprijs: die is alleen voor de gewone modus.
+
+De stand van de kindermodus wordt vastgelegd als de ronde begint. Druk je
+op K tijdens het tellen, dan geldt dat voor de volgende ronde.
+
+Het scherm toont welke stand je zit: **KINDERMODUS** betekent dat de lopende
+ronde een kinderronde is, **KINDERMODUS (VOLGENDE RONDE)** dat de volgende
+ronde een kinderronde wordt. Zie je beide? Dan loopt er een kinderronde en
+staat er al een tweede klaar.
+
+De wiskunde staat in [src/kindermodus.ts](src/kindermodus.ts), met tests in
+[test/kindermodus.test.js](test/kindermodus.test.js).
+
 ## De hoofdprijs
 
 Stopt je **precies op de doeltijd**, dan krijg je de hoofdprijs. In Instellingen
@@ -289,7 +317,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 183 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
+npm test                 # 197 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol en de kindermodus
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```
@@ -311,11 +339,13 @@ src/
 ├── App.tsx            ← het spel, de instellingen en de schermopbouw
 ├── wheel-spin.ts      ← wiskunde van het rad (kans, trekking, spinverloop)
 ├── prizes.ts          ← de prijzen, hun kansen en de keuze van de winnaar
+├── kindermodus.ts     ← de kindermodus: eigen prijzen en kansverlaging
 └── reel.ts            ← de woordrol met de prijsnamen
 
 test/
 ├── wheel-spin.test.js ← tests van het rad
 ├── prizes.test.js     ← tests van de prijzen en hun kansen
+├── kindermodus.test.js ← tests van de kindermodus
 ├── reel.test.js       ← tests van de rol
 └── serial-*.test.js   ← tests van de backend
 

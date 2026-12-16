@@ -49,6 +49,12 @@ import {
   winnerPosition,
   REEL_CURVES
 } from './reel';
+import {
+  DEFAULT_KIDS_MODE,
+  calculateKidsWinChance,
+  readKidsMode,
+  type KidsMode
+} from './kindermodus';
 
 /*  Een label van een radvak, op de juiste plek en passend geschaald. */
 function WheelLabel(props: {
@@ -76,6 +82,132 @@ function WheelLabel(props: {
 }
 
 type GameState = 'READY' | 'RUNNING' | 'RESULT' | 'SPINNING' | 'REELING' | 'FINISHED';
+
+/*
+ *  De prijzenlijst in de instellingen.
+ *
+ *  Dezelfde lijst wordt gebruikt voor de gewone prijzen en voor de
+ *  kindermodus, dus staat hij in een apart onderdeel.
+ */
+function PrizeEditor(props: {
+  prizes: PrizeList;
+  onChange: (next: PrizeList) => void;
+  /*  Toon per prijs de kans zoals die in het spel telt. */
+  effectieveKansen?: number[];
+  /*  Is er een hoofdprijs? Dan veranderen de kansen. */
+  hoofdprijsAanwezig?: boolean;
+}) {
+  const { prizes, onChange, effectieveKansen, hoofdprijsAanwezig } = props;
+  const kansen = resolvedChances(prizes);
+
+  return (
+    <>
+      <div className="prize-list">
+        {prizes.prizes.map((prize, index) => {
+          const kans = kansen[index];
+          const automatisch = prize.chance === null;
+          const effectief = effectieveKansen?.[index] ?? kans;
+
+          return (
+            <div key={prize.id} className="prize-row">
+              <input
+                type="text"
+                className="prize-name"
+                placeholder={`Prijs ${index + 1}`}
+                value={prize.name}
+                onChange={(event) => onChange({
+                  ...prizes,
+                  prizes: prizes.prizes.map((item) =>
+                    item.id === prize.id ? { ...item, name: event.target.value } : item
+                  )
+                })}
+              />
+              <div className="prize-chance">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  disabled={automatisch}
+                  value={automatisch ? '' : (prize.chance ?? '')}
+                  placeholder="auto"
+                  onChange={(event) => {
+                    const waarde = Number(event.target.value);
+                    if (!Number.isFinite(waarde)) return;
+                    onChange(balanceChances(updatePrizeChance(prizes, prize.id, waarde)));
+                  }}
+                />
+                <span className="prize-percent">%</span>
+              </div>
+              {hoofdprijsAanwezig && Math.abs(effectief - kans) > 0.05 && (
+                <span className="prize-effective" title="Zo groot is de kans in het spel, na aftrek van de hoofdprijs">
+                  {effectief.toFixed(1)}%
+                </span>
+              )}
+              <button
+                type="button"
+                className="prize-auto"
+                title={automatisch ? 'Handmatige kans' : 'Automatische kans'}
+                onClick={() => onChange(balanceChances(setPrizeChance(
+                  prizes,
+                  prize.id,
+                  automatisch ? Math.round(kans * 10) / 10 : null
+                )))}
+              >
+                {automatisch ? 'auto' : 'vast'}
+              </button>
+              <button
+                type="button"
+                className="prize-remove"
+                title="Prijs verwijderen"
+                disabled={prizes.prizes.length <= 1}
+                onClick={() => onChange({
+                  ...prizes,
+                  prizes: prizes.prizes.filter((item) => item.id !== prize.id)
+                })}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="button-row">
+        <button
+          onClick={() => onChange({
+            ...prizes,
+            prizes: [...prizes.prizes, { id: makePrizeId(prizes.prizes), name: '', chance: null }]
+          })}
+        >
+          + Prijs toevoegen
+        </button>
+      </div>
+
+      <div className="prize-summary">
+        {prizes.manual ? (
+          <>
+            <span className={`prize-total ${Math.round(totalChance(prizes)) === 100 ? 'ok' : 'warn'}`}>
+              Totaal: {Math.round(totalChance(prizes) * 10) / 10}%
+            </span>
+            <button onClick={() => onChange(useAutoChances(prizes))}>
+              Automatisch verdelen
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="prize-total ok">
+              Automatisch: elke prijs {Math.round((100 / Math.max(1, namedPrizes(prizes.prizes).length)) * 10) / 10}%
+            </span>
+            <button onClick={() => onChange(useManualChances(prizes))}>
+              Kansen zelf instellen
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
 
 /*
  *  Hoelang de rol stil blijft staan voordat de popup komt.
@@ -110,6 +242,10 @@ type Settings = {
    *  Hoeveel seconden je maximaal mag afwijken en nog de hoofdprijs krijgt.
    */
   mainPrizeTolerance: number;
+  /*
+   *  De kindermodus: eigen prijzen en een eigen kansverlaging.
+   */
+  kidsMode: KidsMode;
 };
 type Round = {
   number: number;
@@ -135,7 +271,8 @@ const defaultSettings: Settings = {
   prizes: DEFAULT_PRIZE_LIST,
   reelDuration: 10,
   mainPrize: DEFAULT_MAIN_PRIZE,
-  mainPrizeTolerance: 0.05
+  mainPrizeTolerance: 0.05,
+  kidsMode: DEFAULT_KIDS_MODE
 };
 
 function readSettings(): Settings {
@@ -150,6 +287,11 @@ function readSettings(): Settings {
     if (!saved.prizes || !Array.isArray(saved.prizes.prizes)) {
       settings.prizes = DEFAULT_PRIZE_LIST;
     }
+    /*
+     *  De kindermodus komt uit een eigen stuk instellingen. Oude
+     *  installaties hebben die nog niet: die krijgen de standaardwaarden.
+     */
+    settings.kidsMode = readKidsMode(saved.kidsMode);
     return settings;
   } catch {
     return defaultSettings;
@@ -223,6 +365,21 @@ export default function App() {
   const [reelCurve, setReelCurve] = useState<readonly [number, number, number, number]>(REEL_CURVES[0]);
   /*  Is de rol zichtbaar? */
   const [reelVisible, setReelVisible] = useState(false);
+  /*
+   *  Staat de kindermodus klaar om te spelen?
+   *
+   *  Die wordt aangezet met de K-toets en geldt voor één ronde: zodra die
+   *  ronde begint, is de kindermodus verbruikt en is het spel weer normaal.
+   */
+  const [kidsModeQueued, setKidsModeQueued] = useState(false);
+  /*
+   *  Speelt de lopende ronde in de kindermodus?
+   *
+   *  Die stand wordt vastgelegd als de ronde begint. Zo heeft een K-toets
+   *  tijdens het tellen geen invloed meer op de lopende ronde: die geldt
+   *  voor de volgende.
+   */
+  const [kidsModeRonde, setKidsModeRonde] = useState(false);
   const [rounds, setRounds] = useState<Round[]>(readRounds);
   const [serial, setSerial] = useState<SerialStatus>({
     status: 'disconnected',
@@ -507,8 +664,20 @@ export default function App() {
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || event.repeat) return;
+      if (event.repeat) return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+
+      /*
+       *  De K-toets zet de kindermodus aan voor de volgende ronde. Dat is
+       *  handig als er een kind meedoet: die speelt een makkelijkere ronde.
+       */
+      if (event.code === 'KeyK') {
+        event.preventDefault();
+        toggleKidsMode();
+        return;
+      }
+
+      if (event.code !== 'Space') return;
       event.preventDefault();
       handleButton();
     };
@@ -532,6 +701,27 @@ export default function App() {
    */
   function setPrizes(next: PrizeList) {
     setSettings((current) => ({ ...current, prizes: next }));
+  }
+
+  /*
+   *  De prijzenlijst van de kindermodus aanpassen.
+   */
+  function setKidsPrizes(next: PrizeList) {
+    setSettings((current) => ({
+      ...current,
+      kidsMode: { ...current.kidsMode, prizes: next }
+    }));
+  }
+
+  /*
+   *  De kindermodus aan- of uitzetten.
+   *
+   *  De kindermodus geldt voor één ronde. Je zet hem klaar met de K-toets,
+   *  en zodra de volgende ronde begint speelt die in de kindermodus.
+   */
+  function toggleKidsMode() {
+    setKidsModeQueued((current) => !current);
+    tone(700, 0.08);
   }
 
   /*
@@ -660,12 +850,34 @@ export default function App() {
       setMeasured(null);
       setWon(null);
       setWheelRotation(0);
+      /*
+       *  De stand van de kindermodus wordt vastgelegd bij het begin van de
+       *  ronde. Een K-toets tijdens het tellen geldt voor de volgende ronde.
+       *
+       *  De wachtrij wordt hier verbruikt: de kindermodus is vanaf nu voor
+       *  deze ronde. Een K-toets die je later indrukt, zet hem weer klaar
+       *  voor de ronde daarna.
+       */
+      setKidsModeRonde(kidsModeQueued);
+      setKidsModeQueued(false);
       setGameState('RUNNING');
       tone(420, 0.1);
-    } else if (gameState === 'RUNNING') {
-      const stopped = startRef.current === null ? 0 : (performance.now() - startRef.current) / 1000;
+    } else if (gameState === 'RUNNING') {      const stopped = startRef.current === null ? 0 : (performance.now() - startRef.current) / 1000;
       const deviation = Math.abs(stopped - settings.target);
-      const exactChance = calculateWinChance(deviation, settings.coefficient);
+
+      /*
+       *  In de kindermodus gelden andere instellingen: een lagere
+       *  kansverlaging, eigen prijzen en geen hoofdprijs.
+       */
+      const kind = kidsModeRonde;
+      const coefficient = kind ? settings.kidsMode.coefficient : settings.coefficient;
+      const prizes = kind ? settings.kidsMode.prizes : settings.prizes;
+      const mainPrize = kind ? { name: '', chance: 0 } : settings.mainPrize;
+      const mainPrizeTolerance = kind ? 0 : settings.mainPrizeTolerance;
+
+      const exactChance = kind
+        ? calculateKidsWinChance(deviation, coefficient)
+        : calculateWinChance(deviation, coefficient);
 
       /*
        *  Stuit je precies genoeg op de doeltijd? Dan krijg je de hoofdprijs,
@@ -673,8 +885,8 @@ export default function App() {
        */
       const hoofdPrijs = winsMainPrize({
         deviation: stopped - settings.target,
-        main: settings.mainPrize,
-        tolerance: settings.mainPrizeTolerance
+        main: mainPrize,
+        tolerance: mainPrizeTolerance
       });
 
       /*
@@ -687,7 +899,7 @@ export default function App() {
        *  van 1% gaat 1% van de winnende trekkingen naar de hoofdprijs. Het
        *  rad zelf verandert niet: dat blijft de kans op "iets winnen".
        */
-      const mainChance = hoofdPrijs ? 0 : mainPrizeChance(settings.mainPrize);
+      const mainChance = hoofdPrijs ? 0 : mainPrizeChance(mainPrize);
       const wheel = buildWheel({
         prizePercent: exactChance,
         pocketCount: settings.pocketCount
@@ -709,12 +921,12 @@ export default function App() {
       setGameState('RESULT');
 
       resultTimerRef.current = window.setTimeout(() => {
-        spinWheel(isWinner, wheel, stopped, hoofdPrijs);
+        spinWheel(isWinner, wheel, stopped, hoofdPrijs, prizes, mainPrize);
       }, 1200);
     } else if (gameState === 'FINISHED') {
       resetGame();
     }
-  }, [gameState, settings]);
+  }, [gameState, settings, kidsModeQueued]);
 
   useEffect(() => {
     handleButtonRef.current = handleButton;
@@ -725,7 +937,8 @@ export default function App() {
     wheel: Wheel,
     finalMeasuredTime: number,
     isMainPrize = false,
-    gewoneKansen: number[] = []
+    prizes: PrizeList = settings.prizes,
+    mainPrize: MainPrize = settings.mainPrize
   ) {
     setGameState('SPINNING');
 
@@ -738,11 +951,13 @@ export default function App() {
      *  via het rad: met de kans per prijs, waarbij de kans op de gewone
      *  prijzen procentueel is verkleind om ruimte te maken voor de
      *  hoofdprijs.
+     *
+     *  In de kindermodus gelden de kindersprijzen.
      */
     const prijs = isWinner
       ? (isMainPrize
-        ? { id: MAIN_PRIZE_ID, name: settings.mainPrize.name.trim(), chance: settings.mainPrize.chance }
-        : pickPrize(settings.prizes, defaultRandom, settings.mainPrize))
+        ? { id: MAIN_PRIZE_ID, name: mainPrize.name.trim(), chance: mainPrize.chance }
+        : pickPrize(prizes, defaultRandom, mainPrize))
       : null;
 
     /*
@@ -750,7 +965,7 @@ export default function App() {
      *  plek, zodat het er telkens anders uitziet. Hoeveel namen erop staan
      *  bepaalt het effect op de rol: het hangt af van de duur.
      */
-    const rolItems = buildReel(settings.prizes, prijs?.id ?? null, defaultRandom, settings.mainPrize);
+    const rolItems = buildReel(prizes, prijs?.id ?? null, defaultRandom, mainPrize);
 
     const plan = computeSpinPlan({
       isWinner,
@@ -824,6 +1039,14 @@ export default function App() {
   function resetGame() {
     if (resultTimerRef.current) window.clearTimeout(resultTimerRef.current);
     if (onthulTimerRef.current) window.clearTimeout(onthulTimerRef.current);
+    /*
+     *  De kindermodus geldt voor één ronde. Na de ronde is het spel weer
+     *  normaal.
+     *
+     *  De wachtrij blijft wel staan: als je tijdens de ronde op K hebt
+     *  gedrukt, speelt de volgende ronde in de kindermodus.
+     */
+    setKidsModeRonde(false);
     setGameState('READY');
     setElapsed(0);
     setMeasured(null);
@@ -847,7 +1070,18 @@ export default function App() {
     setElapsed(seconds);
     setMeasured(seconds);
 
-    const exactChance = calculateWinChance(Math.abs(seconds - settings.target), settings.coefficient);
+    /*
+     *  In de kindermodus gelden de kindersinstellingen.
+     */
+    const kind = kidsModeQueued || kidsModeRonde;
+    const coefficient = kind ? settings.kidsMode.coefficient : settings.coefficient;
+    const prizes = kind ? settings.kidsMode.prizes : settings.prizes;
+    const mainPrize = kind ? { name: '', chance: 0 } : settings.mainPrize;
+    const mainPrizeTolerance = kind ? 0 : settings.mainPrizeTolerance;
+
+    const exactChance = kind
+      ? calculateKidsWinChance(Math.abs(seconds - settings.target), coefficient)
+      : calculateWinChance(Math.abs(seconds - settings.target), coefficient);
 
     /*
      *  Ook in de simulatie geldt: precies genoeg op de doeltijd geeft de
@@ -855,11 +1089,11 @@ export default function App() {
      */
     const hoofdPrijs = winsMainPrize({
       deviation: seconds - settings.target,
-      main: settings.mainPrize,
-      tolerance: settings.mainPrizeTolerance
+      main: mainPrize,
+      tolerance: mainPrizeTolerance
     });
 
-    const mainChance = hoofdPrijs ? 0 : mainPrizeChance(settings.mainPrize);
+    const mainChance = hoofdPrijs ? 0 : mainPrizeChance(mainPrize);
     const wheel = buildWheel({
       prizePercent: Math.min(100, exactChance + mainChance),
       pocketCount: settings.pocketCount
@@ -870,7 +1104,10 @@ export default function App() {
     const result = hoofdPrijs || decideWinner(wheel.actualChance);
     setWon(result);
     setGameState('RESULT');
-    resultTimerRef.current = window.setTimeout(() => spinWheel(result, wheel, seconds, hoofdPrijs), 900);
+    resultTimerRef.current = window.setTimeout(
+      () => spinWheel(result, wheel, seconds, hoofdPrijs, prizes, mainPrize),
+      900
+    );
   }
 
   const prizePercent = chance;
@@ -924,6 +1161,12 @@ export default function App() {
             {gameState === 'SPINNING' && 'De trekking'}
             {gameState === 'REELING' && 'De prijzen rol(len)'}
             {gameState === 'FINISHED' && 'Uitslag'}
+            {kidsModeRonde && (
+              <strong className="kids-badge kids-badge-large">KINDERMODUS</strong>
+            )}
+            {kidsModeQueued && (
+              <strong className="kids-badge kids-badge-large">KINDERMODUS (VOLGENDE RONDE)</strong>
+            )}
           </p>
           <div className={`timer ${gameState === 'RUNNING' ? 'running' : ''}`}>
             {gameState === 'RUNNING' && settings.hideTimerDuringRun
@@ -1062,7 +1305,11 @@ export default function App() {
       )}
 
       <footer className="statusbar">
-        <span>TOESTAND: <strong>{gameState}</strong></span>
+        <span>
+          TOESTAND: <strong>{gameState}</strong>
+          {kidsModeRonde && <strong className="kids-badge">KINDERMODUS</strong>}
+          {kidsModeQueued && <strong className="kids-badge">KINDERMODUS (VOLGENDE RONDE)</strong>}
+        </span>
         <span>SPI J {rounds.length + 1}</span>
         <span>{backendBereikbaar ? 'SPATIE = FYSIEKE KNOP' : 'SPATIE = KNOP'}</span>
       </footer>
@@ -1200,114 +1447,64 @@ export default function App() {
                 waarschijnlijk wint.
               </p>
 
-              <div className="prize-list">
-                {settings.prizes.prizes.map((prize, index) => {
-                  const kans = resolvedChances(settings.prizes)[index];
-                  const automatisch = prize.chance === null;
-                  /*
-                   *  Met een hoofdprijs wordt de kans op de gewone prijzen
-                   *  evenredig kleiner. Dat is de kans die in het spel telt.
-                   */
-                  const effectief = effectiveKansen[index] ?? kans;
+              <PrizeEditor
+                prizes={settings.prizes}
+                onChange={setPrizes}
+                effectieveKansen={effectiveKansen}
+                hoofdprijsAanwezig={hoofdprijsAanwezig}
+              />
+            </div>
 
-                  return (
-                    <div key={prize.id} className="prize-row">
-                      <input
-                        type="text"
-                        className="prize-name"
-                        placeholder={`Prijs ${index + 1}`}
-                        value={prize.name}
-                        onChange={(event) => setPrizes({
-                          ...settings.prizes,
-                          prizes: settings.prizes.prizes.map((item) =>
-                            item.id === prize.id ? { ...item, name: event.target.value } : item
-                          )
-                        })}
-                      />
-                      <div className="prize-chance">
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          disabled={automatisch}
-                          value={automatisch ? '' : (prize.chance ?? '')}
-                          placeholder="auto"
-                          onChange={(event) => {
-                            const waarde = Number(event.target.value);
-                            if (!Number.isFinite(waarde)) return;
-                            setPrizes(balanceChances(updatePrizeChance(settings.prizes, prize.id, waarde)));
-                          }}
-                        />
-                        <span className="prize-percent">%</span>
-                      </div>
-                      {hoofdprijsAanwezig && Math.abs(effectief - kans) > 0.05 && (
-                        <span className="prize-effective" title="Zo groot is de kans in het spel, na aftrek van de hoofdprijs">
-                          {effectief.toFixed(1)}%
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        className="prize-auto"
-                        title={automatisch ? 'Handmatige kans' : 'Automatische kans'}
-                        onClick={() => setPrizes(balanceChances(setPrizeChance(
-                          settings.prizes,
-                          prize.id,
-                          automatisch ? Math.round(kans * 10) / 10 : null
-                        )))}
-                      >
-                        {automatisch ? 'auto' : 'vast'}
-                      </button>
-                      <button
-                        type="button"
-                        className="prize-remove"
-                        title="Prijs verwijderen"
-                        disabled={settings.prizes.prizes.length <= 1}
-                        onClick={() => setPrizes({
-                          ...settings.prizes,
-                          prizes: settings.prizes.prizes.filter((item) => item.id !== prize.id)
-                        })}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+            {/*
+              *  De kindermodus. Die zet je aan met de K-toets en geldt voor
+              *  één ronde: een kind speelt dan een makkelijkere ronde met
+              *  eigen prijzen.
+            */}
+            <div className="prize-panel kids-panel">
+              <h3>Kindermodus</h3>
+              <p className="prize-help">
+                Druk op <strong>K</strong> om de kindermodus aan te zetten. Die
+                geldt voor één ronde: daarna is het spel weer normaal. Kinderen
+                tellen minder nauwkeurig, dus hun kansverlaging per seconde
+                afwijking is lager.
+              </p>
 
-              <div className="button-row">
-                <button
-                  onClick={() => setPrizes({
-                    ...settings.prizes,
-                    prizes: [...settings.prizes.prizes, { id: makePrizeId(settings.prizes.prizes), name: '', chance: null }]
-                  })}
-                >
-                  + Prijs toevoegen
-                </button>
-              </div>
+              <label className="kids-coefficient">
+                Kansverlaging per seconde afwijking
+                <div className="prize-chance">
+                  <input
+                    type="number"
+                    min="1"
+                    max="200"
+                    step="5"
+                    value={settings.kidsMode.coefficient}
+                    onChange={(event) => {
+                      const waarde = Number(event.target.value);
+                      if (!Number.isFinite(waarde)) return;
+                      setSettings({
+                        ...settings,
+                        kidsMode: {
+                          ...settings.kidsMode,
+                          coefficient: Math.min(200, Math.max(1, waarde))
+                        }
+                      });
+                    }}
+                  />
+                  <span className="prize-percent">%</span>
+                </div>
+              </label>
 
-              <div className="prize-summary">
-                {settings.prizes.manual ? (
-                  <>
-                    <span className={`prize-total ${Math.round(totalChance(settings.prizes)) === 100 ? 'ok' : 'warn'}`}>
-                      Totaal: {Math.round(totalChance(settings.prizes) * 10) / 10}%
-                    </span>
-                    <button
-                      onClick={() => setPrizes(useAutoChances(settings.prizes))}
-                    >
-                      Automatisch verdelen
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="prize-total ok">Automatisch: elke prijs {Math.round((100 / Math.max(1, namedPrizes(settings.prizes.prizes).length)) * 10) / 10}%</span>
-                    <button
-                      onClick={() => setPrizes(useManualChances(settings.prizes))}
-                    >
-                      Kansen zelf instellen
-                    </button>
-                  </>
-                )}
+              <small className="main-prize-note">
+                P = max(5, 100 − {settings.kidsMode.coefficient} × |tijd − doel|)
+                {' · '}bij 1 seconde afwijking heb je nog {Math.max(5, Math.round(100 - settings.kidsMode.coefficient))}% kans
+              </small>
+
+              <div className="kids-prizes">
+                <h4>Prijzen in de kindermodus</h4>
+                <PrizeEditor
+                  prizes={settings.kidsMode.prizes}
+                  onChange={setKidsPrizes}
+                />
               </div>
             </div>
 

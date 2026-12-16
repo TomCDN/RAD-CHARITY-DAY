@@ -350,6 +350,26 @@ Onder Instellingen → **Prijzen** bepaal je welke prijzen je kunt winnen.
 
 De kans op "iets winnen" komt uit je timing. De kansen bij de prijzen bepalen alleen **welke** prijs je wint. Met 60% winkans en prijzen van 80/20 wint je 48% van alle trekkingen de eerste prijs en 12% de tweede.
 
+### De kindermodus
+
+Druk op **K** en de volgende ronde wordt een kinderronde: makkelijker tellen en
+een eigen prijzenlijst. Na die ene ronde is het spel weer normaal.
+
+Onder **Kindermodus** in de instellingen stel je in:
+
+- **Kansverlaging per seconde afwijking** — hoeveel kans je verliest per
+  seconde dat je afwijkt. In de gewone modus is dat 200 (2% per seconde);
+  voor kinderen staat het standaard op 50.
+- **Prijzen in de kindermodus** — een eigen lijst, standaard Snoep, Sticker en
+  Ballon. Net als de gewone prijzen te bewerken.
+
+In de kindermodus geldt geen hoofdprijs.
+
+Het scherm toont welke stand je zit: **KINDERMODUS** betekent dat de lopende
+ronde een kinderronde is, **KINDERMODUS (VOLGENDE RONDE)** dat de volgende
+ronde een kinderronde wordt. Zie je beide? Dan loopt er een kinderronde en
+staat er al een tweede klaar.
+
 ### De hoofdprijs
 
 Stopt je precies op de doeltijd, dan krijg je de hoofdprijs. Onder **Hoofdprijs**

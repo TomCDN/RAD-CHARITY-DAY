@@ -394,6 +394,18 @@ button { cursor: pointer; }
 .main-prize-note { display:block;font-size:11px;color:#93a198;margin-top:2px; }
 
 /*
+ *  De vinkje van de hoofdprijs staat boven de velden, zodat hij meteen
+ *  duidelijk is. Uitgeschakeld vervaagt het hele paneel.
+ */
+.main-prize-enabled {
+  margin:0 0 12px!important;padding-bottom:10px;
+  border-bottom:1px solid rgba(216,172,75,.18);
+  font-size:13px!important;color:#ffd76a!important;font-weight:700;
+}
+.main-prize-enabled input { width:20px!important;height:20px;accent-color:#d8ac4b; }
+.main-prize-panel.uit { opacity:.55; }
+
+/*
  *  De kindermodus. Eigen kleur, zodat hij meteen herkenbaar is.
  */
 .kids-panel { border:1px solid rgba(120,184,148,.3);border-radius:10px;padding:12px;background:rgba(120,184,148,.05); }

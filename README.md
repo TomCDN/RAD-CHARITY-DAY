@@ -123,6 +123,10 @@ De wiskunde staat in [src/kindermodus.ts](src/kindermodus.ts), met tests in
 Stopt je **precies op de doeltijd**, dan krijg je de hoofdprijs. In Instellingen
 → **Hoofdprijs** stel je de naam, de kans en de maximale afwijking in.
 
+Boven de velden staat een vinkje **Hoofdprijs gebruiken**. Haal je dat eruit,
+dan telt de hoofdprijs niet meer mee in de kansen, terwijl de naam en de kans
+gewoon bewaard blijven.
+
 De kans is een deel van de **winnende trekkingen**: bij 1% hoofdprijs gaat 1%
 van de trekkingen waarin je iets wint naar de hoofdprijs, en 99% naar de
 gewone prijzen. Die worden daardoor evenredig kleiner gemaakt: bij prijzen van
@@ -350,7 +354,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 222 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol, de kindermodus en de sneeuw
+npm test                 # 232 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol, de kindermodus en de sneeuw
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

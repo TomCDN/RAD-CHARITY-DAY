@@ -482,6 +482,49 @@ timing. De hoofdprijs zit binnen die winnende trekkingen.
 
 De rol toont de hoofdprijs ook mee, net als de gewone prijzen.
 
+### Alles aan- en uitzetten
+
+De instellingen hebben een aantal vinkjes waarmee je één onderdeel van het
+scherm uitzet: sneeuw, geluid, kerstlampjes, confetti, uitlegteksten, de
+verborgen tijd, testmodus en de hoofdprijs.
+
+De meeste daarvan werken simpelweg: het App-veld is `false`, en het onderdeel
+wordt niet gerenderd. Bijvoorbeeld de lampjes:
+
+```jsx
+{settings.lights && (
+  <div className="lights" aria-hidden="true">…</div>
+)}
+```
+
+De hoofdprijs is anders, omdat hij in de wiskunde zit. De `MainPrize` heeft
+daarom een veld `enabled`. `hasMainPrize` kijkt ernaar:
+
+```ts
+export function hasMainPrize(main: MainPrize): boolean {
+  if (main.enabled === false) return false;
+  return main.name.trim().length > 0 && main.chance > 0;
+}
+```
+
+Is de hoofdprijs uit, dan telt hij niet mee in de verdeling van de gewone
+prijzen, komt hij niet op de rol en win je hem nooit.
+
+Het veld `enabled` is **optioneel**. Ontbreekt het, dan is de hoofdprijs aan:
+dat was de situatie voordat de vinkje er was. Zo blijven oude installaties
+werken. `readMainPrize` vult het vinkje aan bij het inlezen van de opgeslagen
+instellingen:
+
+```ts
+enabled: typeof bron.enabled === 'boolean'
+  ? bron.enabled
+  : naam.trim().length > 0 && kans > 0
+```
+
+De andere drie vinkjes (kerstlampjes, confetti en uitlegteksten) staan in de
+`Settings` van het App. Ontbreken ze in een oude installatie, dan neemt de
+instelling de standaardwaarde over.
+
 ### De kindermodus
 
 De kindermodus is een makkelijkere versie van het spel voor één ronde. Je zet

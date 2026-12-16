@@ -19,6 +19,7 @@ import {
   DEFAULT_PRIZE_LIST,
   MAIN_PRIZE_ID,
   MAX_MAIN_PRIZE_CHANCE,
+  NO_MAIN_PRIZE,
   balanceChances,
   buildReel,
   effectiveChances,
@@ -27,6 +28,7 @@ import {
   makePrizeId,
   namedPrizes,
   pickPrize,
+  readMainPrize,
   resolvedChances,
   setPrizeChance,
   totalChance,
@@ -295,6 +297,12 @@ type Settings = {
    *  De kindermodus: eigen prijzen en een eigen kansverlaging.
    */
   kidsMode: KidsMode;
+  /*  Zet de confetti bij een winst uit? */
+  confetti: boolean;
+  /*  Zet de kerstlampjes bovenin het scherm uit? */
+  lights: boolean;
+  /*  Zet de uitlegteksten op het scherm uit? */
+  instructions: boolean;
 };
 type Round = {
   number: number;
@@ -321,7 +329,10 @@ const defaultSettings: Settings = {
   reelDuration: 10,
   mainPrize: DEFAULT_MAIN_PRIZE,
   mainPrizeTolerance: 0.05,
-  kidsMode: DEFAULT_KIDS_MODE
+  kidsMode: DEFAULT_KIDS_MODE,
+  confetti: true,
+  lights: true,
+  instructions: true
 };
 
 function readSettings(): Settings {
@@ -341,6 +352,11 @@ function readSettings(): Settings {
      *  installaties hebben die nog niet: die krijgen de standaardwaarden.
      */
     settings.kidsMode = readKidsMode(saved.kidsMode);
+    /*
+     *  De hoofdprijs heeft een vinkje gekregen. Oude installaties hebben
+     *  dat nog niet: daar was de hoofdprijs actief als er een naam stond.
+     */
+    settings.mainPrize = readMainPrize(saved.mainPrize);
     return settings;
   } catch {
     return defaultSettings;
@@ -921,7 +937,7 @@ export default function App() {
       const kind = kidsModeRonde;
       const coefficient = kind ? settings.kidsMode.coefficient : settings.coefficient;
       const prizes = kind ? settings.kidsMode.prizes : settings.prizes;
-      const mainPrize = kind ? { name: '', chance: 0 } : settings.mainPrize;
+      const mainPrize = kind ? NO_MAIN_PRIZE : settings.mainPrize;
       const mainPrizeTolerance = kind ? 0 : settings.mainPrizeTolerance;
 
       const exactChance = kind
@@ -1125,7 +1141,7 @@ export default function App() {
     const kind = kidsModeQueued || kidsModeRonde;
     const coefficient = kind ? settings.kidsMode.coefficient : settings.coefficient;
     const prizes = kind ? settings.kidsMode.prizes : settings.prizes;
-    const mainPrize = kind ? { name: '', chance: 0 } : settings.mainPrize;
+    const mainPrize = kind ? NO_MAIN_PRIZE : settings.mainPrize;
     const mainPrizeTolerance = kind ? 0 : settings.mainPrizeTolerance;
 
     const exactChance = kind
@@ -1179,7 +1195,9 @@ export default function App() {
   return (
     <main className={`app state-${gameState.toLowerCase()} ${settings.snow ? 'snow-on' : ''}`}>
       {settings.snow && <SnowLayer />}
-      <div className="lights" aria-hidden="true">{Array.from({ length: 16 }).map((_, i) => <i key={i} />)}</div>
+      {settings.lights && (
+        <div className="lights" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</div>
+      )}
 
       <header className="topbar">
         <div className="brand">
@@ -1222,13 +1240,13 @@ export default function App() {
               ? '--:--.--'
               : formatTime(gameState === 'READY' ? 0 : elapsed)}
           </div>
-          {gameState === 'READY' && (
+          {settings.instructions && gameState === 'READY' && (
             <div className="instruction">
               <h1>Klaar voor de uitdaging?</h1>
               <p>Druk op de knop om te beginnen!</p>
             </div>
           )}
-          {gameState === 'RUNNING' && (
+          {settings.instructions && gameState === 'RUNNING' && (
             <div className="instruction pulse">
               <p>Tel in je hoofd tot exact</p>
               <h1>{settings.target.toFixed(2).replace('.', ',')} seconden</h1>
@@ -1319,7 +1337,7 @@ export default function App() {
         </button>
       )}
       {gameState === 'FINISHED' && (
-        won && (
+        won && settings.confetti && (
           <div className="confetti" aria-hidden="true">
             {Array.from({ length: 44 }, (_, i) => (
               <i
@@ -1397,6 +1415,15 @@ export default function App() {
             <label className="toggle-row">Geluidseffecten
               <input type="checkbox" checked={settings.sound} onChange={(event) => setSettings({ ...settings, sound: event.target.checked })} />
             </label>
+            <label className="toggle-row">Kerstlampjes
+              <input type="checkbox" checked={settings.lights} onChange={(event) => setSettings({ ...settings, lights: event.target.checked })} />
+            </label>
+            <label className="toggle-row">Confetti bij een winst
+              <input type="checkbox" checked={settings.confetti} onChange={(event) => setSettings({ ...settings, confetti: event.target.checked })} />
+            </label>
+            <label className="toggle-row">Uitlegteksten op het scherm
+              <input type="checkbox" checked={settings.instructions} onChange={(event) => setSettings({ ...settings, instructions: event.target.checked })} />
+            </label>
             <label className="toggle-row">Tijd verbergen tijdens het tellen
               <input type="checkbox" checked={settings.hideTimerDuringRun}
                 onChange={(event) => setSettings({ ...settings, hideTimerDuringRun: event.target.checked })} />
@@ -1410,18 +1437,31 @@ export default function App() {
               *  doeltijd stopt. De kans telt mee met het rad: de overige
               *  prijzen worden procentueel evenredig kleiner gemaakt.
               */}
-            <div className="prize-panel main-prize-panel">
+            <div className={`prize-panel main-prize-panel${settings.mainPrize.enabled ? '' : ' uit'}`}>
               <h3>Hoofdprijs</h3>
               <p className="prize-help">
                 Stopt je precies op de doeltijd, dan krijg je deze prijs. De kans
                 telt mee met het rad: de overige prijzen worden evenredig kleiner.
               </p>
 
+              <label className="toggle-row main-prize-enabled">
+                Hoofdprijs gebruiken
+                <input
+                  type="checkbox"
+                  checked={settings.mainPrize.enabled}
+                  onChange={(event) => setSettings({
+                    ...settings,
+                    mainPrize: { ...settings.mainPrize, enabled: event.target.checked }
+                  })}
+                />
+              </label>
+
               <label className="main-prize-name">
                 Naam van de hoofdprijs
                 <input
                   type="text"
                   placeholder="Bijvoorbeeld: Hooftprijs"
+                  disabled={!settings.mainPrize.enabled}
                   value={settings.mainPrize.name}
                   onChange={(event) => setSettings({
                     ...settings,
@@ -1438,7 +1478,7 @@ export default function App() {
                     min="0"
                     max={MAX_MAIN_PRIZE_CHANCE}
                     step="0.1"
-                    disabled={settings.mainPrize.name.trim().length === 0}
+                    disabled={!settings.mainPrize.enabled || settings.mainPrize.name.trim().length === 0}
                     value={settings.mainPrize.chance}
                     onChange={(event) => {
                       const waarde = Number(event.target.value);
@@ -1461,7 +1501,7 @@ export default function App() {
                     min="0"
                     max="1"
                     step="0.01"
-                    disabled={settings.mainPrize.name.trim().length === 0}
+                    disabled={!settings.mainPrize.enabled || settings.mainPrize.name.trim().length === 0}
                     value={settings.mainPrizeTolerance}
                     onChange={(event) => {
                       const waarde = Number(event.target.value);
@@ -1477,9 +1517,11 @@ export default function App() {
               </label>
 
               <small className="main-prize-note">
-                {settings.mainPrize.name.trim().length === 0
-                  ? 'Zonder naam is er geen hoofdprijs.'
-                  : `Je wint de hoofdprijs bij een afwijking tot ${settings.mainPrizeTolerance.toFixed(2)} seconden.`}
+                {!settings.mainPrize.enabled
+                  ? 'De hoofdprijs is uitgeschakeld.'
+                  : settings.mainPrize.name.trim().length === 0
+                    ? 'Zonder naam is er geen hoofdprijs.'
+                    : `Je wint de hoofdprijs bij een afwijking tot ${settings.mainPrizeTolerance.toFixed(2)} seconden.`}
               </small>
             </div>
 

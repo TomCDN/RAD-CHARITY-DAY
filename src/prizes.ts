@@ -59,6 +59,17 @@ export type MainPrize = {
    *  kleiner gemaakt, zodat het totaal op 100% blijft.
    */
   chance: number;
+  /*
+   *  Staat de hoofdprijs aan?
+   *
+   *  Met deze vinkje kun je de hoofdprijs aanzetten terwijl de naam en de
+   *  kans al ingevuld blijven staan. Zo hoef je de naam niet leeg te maken
+   *  om de hoofdprijs tijdelijk uit te zetten.
+   *
+   *  Ontbreekt de vlag, dan is de hoofdprijs aan: dat was de situatie
+   *  voordat de vinkje er was.
+   */
+  enabled?: boolean;
 };
 
 /*
@@ -68,10 +79,10 @@ export type MainPrize = {
 export const MAIN_PRIZE_ID = 'hoofdprijs';
 
 /*  De kans op de hoofdprijs als er geen hoofdprijs is. */
-export const NO_MAIN_PRIZE: MainPrize = { name: '', chance: 0 };
+export const NO_MAIN_PRIZE: MainPrize = { name: '', chance: 0, enabled: false };
 
 /*  De standaard hoofdprijs. */
-export const DEFAULT_MAIN_PRIZE: MainPrize = { name: 'Hoofdprijs', chance: 1 };
+export const DEFAULT_MAIN_PRIZE: MainPrize = { name: 'Hoofdprijs', chance: 1, enabled: true };
 
 /*
  *  De maximale kans op de hoofdprijs.
@@ -167,8 +178,12 @@ export function totalChance(list: PrizeList): number {
 
 /*
  *  Heeft de speler een hoofdprijs ingesteld?
+ *
+ *  De hoofdprijs telt alleen mee als hij aanstaat én een naam heeft. Met
+ *  het vinkje uit kun je de naam en de kans gewoon laten staan.
  */
 export function hasMainPrize(main: MainPrize): boolean {
+  if (main.enabled === false) return false;
   return main.name.trim().length > 0 && main.chance > 0;
 }
 
@@ -178,6 +193,28 @@ export function hasMainPrize(main: MainPrize): boolean {
 export function mainPrizeChance(main: MainPrize): number {
   if (!hasMainPrize(main)) return 0;
   return clamp(main.chance, 0, MAX_MAIN_PRIZE_CHANCE);
+}
+
+/*
+ *  Leest de opgeslagen hoofdprijs.
+ *
+ *  Oude installaties hebben geen vinkje: daar was de hoofdprijs actief
+ *  zodra er een naam stond. Die krijgen de standaardwaarden aangevuld.
+ */
+export function readMainPrize(saved: unknown): MainPrize {
+  if (!saved || typeof saved !== 'object') return DEFAULT_MAIN_PRIZE;
+
+  const bron = saved as Partial<MainPrize>;
+  const naam = typeof bron.name === 'string' ? bron.name : DEFAULT_MAIN_PRIZE.name;
+  const kans = Number.isFinite(bron.chance) ? Number(bron.chance) : DEFAULT_MAIN_PRIZE.chance;
+
+  return {
+    name: naam,
+    chance: clamp(kans, 0, MAX_MAIN_PRIZE_CHANCE),
+    enabled: typeof bron.enabled === 'boolean'
+      ? bron.enabled
+      : naam.trim().length > 0 && kans > 0
+  };
 }
 
 /*

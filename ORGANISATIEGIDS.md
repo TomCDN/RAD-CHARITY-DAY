@@ -140,6 +140,11 @@ Stopt iemand precies op de doeltijd, dan krijgt diegene de hoofdprijs.
 | **Kans** | welk deel van de winnende trekkingen naar de hoofdprijs gaat |
 | **Maximaal afwijken** | hoeveel seconden afwijking nog meetelt |
 
+Boven de velden staat een vinkje **Hoofdprijs gebruiken**. Haal je dat eruit, dan
+is de hoofdprijs uitgeschakeld en telt hij niet meer mee in de kansen. De naam
+en de kans blijven gewoon staan, zodat je hem later met één klik weer aan kunt
+zetten. Het paneel wordt daarbij vervaagd en de velden gaan op grijs.
+
 Het veld *Maximaal afwijken* staat op 0,05 seconden. Dat is een halve
 tiend seconde: vrijwel onmenselijk nauwkeurig. Voor een volwassen
 kerstfeest is **0,10 tot 0,20 seconden** een prettiger getal. Het scherm toont
@@ -191,7 +196,14 @@ Wil je dat een kind vaker een sticker krijgt, zet die dan op *vast*.
 | **Animatieduur prijsrol** | 10 s | dit is de rol met de prijsnamen |
 | **Sneeuwanimatie** | aan | mooi, maar onderschat de afleiding niet |
 | **Geluidseffecten** | aan | het ratelen van het rad zegt iets |
+| **Kerstlampjes** | aan | de gekleurde lampjes bovenin |
+| **Confetti bij een winst** | aan | het confetti op het scherm na een winst |
+| **Uitlegteksten op het scherm** | aan | "Klaar voor de uitdaging?" en "Tel in je hoofd tot exact…" |
 | **Tijd verbergen tijdens het tellen** | aan | **aandoen** |
+
+Elk van die vinkjes schakelt één onderdeel uit. Handig om het scherm rustiger
+te maken op een drukke avond, of om de confetti en de lampjes uit te zetten
+als je met een projector werkt.
 
 De animatieduur van het rad is de tijd die het rad draait ná het stoppen. Die
 tijd is voor de speler inmiddels voorbij: je hebt al gestopt. De host kan
@@ -341,8 +353,12 @@ tien rondes zijn dat al een paar minuten extra wachten.
 | Animatieduur prijsrol | 5 – 30 s | 10 s | hoe lang de rol met prijsnamen duurt |
 | Sneeuwanimatie | aan/uit | aan | de sneeuw op de achtergrond |
 | Geluidseffecten | aan/uit | aan | het ratelen van het rad |
+| Kerstlampjes | aan/uit | aan | de lampjes bovenin het scherm |
+| Confetti bij een winst | aan/uit | aan | het confetti na een winst |
+| Uitlegteksten op het scherm | aan/uit | aan | de teksten onder de timer |
 | Tijd verbergen tijdens het tellen | aan/uit | aan | verbergt de aftellende klok |
 | Testmodus | aan/uit | uit | toont het veld om een tijd te simuleren |
+| Hoofdprijs: gebruiken | aan/uit | aan | het vinkje boven de hoofdprijs |
 | Hoofdprijs: naam | tekst | Hoofdprijs | leeg betekent: geen hoofdprijs |
 | Hoofdprijs: kans | 0 – 50 % | 1 % | deel van de winnende trekkingen |
 | Hoofdprijs: max. afwijking | 0 – 1 s | 0,05 s | hoe dicht je moet zitten |

@@ -320,10 +320,17 @@ In het tandwiel kun je aanpassen:
 - Prijzen
 - Sneeuw
 - Geluid
+- Kerstlampjes
+- Confetti bij een winst
+- Uitlegteksten op het scherm
 - Tijd verbergen tijdens het tellen
 - Testmodus
 - Seriële poort
 - Volledig scherm
+
+De vinkjes zetten één onderdeel van het scherm uit of aan. Zo kun je de
+achtergrond rustiger maken (lampjes, sneeuw, confetti) of juist alleen de
+spannende dingen overhouden (de uitlegteksten).
 
 De standaardwinkans is bewust strenger ingesteld:
 
@@ -375,6 +382,10 @@ staat er al een tweede klaar.
 Stopt je precies op de doeltijd, dan krijg je de hoofdprijs. Onder **Hoofdprijs**
 in de instellingen stel je de naam, de kans en de maximale afwijking in (standaard
 0,05 seconden).
+
+Boven de velden staat een vinkje **Hoofdprijs gebruiken**. Haal je dat eruit,
+dan telt de hoofdprijs niet meer mee in de kansen. De naam en de kans blijven
+bewaard, zodat je hem met één klik weer aan kunt zetten.
 
 De kans is een deel van de winnende trekkingen: bij 1% hoofdprijs gaat 1% van de
 trekkingen waarin je iets wint naar de hoofdprijs, en 99% naar de gewone prijzen.

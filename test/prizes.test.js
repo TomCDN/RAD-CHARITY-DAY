@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_MAIN_PRIZE,
   DEFAULT_PRIZE_LIST,
   MAIN_PRIZE_ID,
+  MAX_MAIN_PRIZE_CHANCE,
   MAX_PRIZE_CHANCE,
   autoChances,
   balanceChances,
@@ -14,6 +16,7 @@ import {
   makePrizeId,
   namedPrizes,
   pickPrize,
+  readMainPrize,
   resolvedChances,
   setPrizeChance,
   totalChance,
@@ -488,4 +491,89 @@ test('de winnaar op de rol is de hoofdprijs', () => {
 
   assert.equal(winnaars.length, 1);
   assert.equal(winnaars[0].label, 'Hooftprijs');
+});
+
+/*
+ *  De vinkje van de hoofdprijs.
+ */
+
+test('een uitgeschakelde hoofdprijs telt niet mee', () => {
+  const uit = { name: 'Hooftprijs', chance: 1, enabled: false };
+
+  assert.equal(hasMainPrize(uit), false);
+  assert.equal(mainPrizeChance(uit), 0);
+});
+
+test('een uitgeschakelde hoofdprijs geeft de gewone prijzen hun kans terug', () => {
+  const aan = { name: 'Hooftprijs', chance: 1, enabled: true };
+  const uit = { name: 'Hooftprijs', chance: 1, enabled: false };
+
+  const metAan = effectiveChances(driePrijzen, aan);
+  const metUit = effectiveChances(driePrijzen, uit);
+
+  assert.deepEqual(metUit, [80, 15, 5]);
+  assert.notDeepEqual(metAan, metUit);
+});
+
+test('zonder vinkje is de hoofdprijs aan', () => {
+  /*
+   *  Oude installaties hebben geen vinkje. Daar was de hoofdprijs actief
+   *  zodra er een naam stond.
+   */
+  assert.equal(hasMainPrize({ name: 'Hooftprijs', chance: 1 }), true);
+  assert.equal(hasMainPrize({ name: '', chance: 1 }), false);
+});
+
+test('een uitgeschakelde hoofdprijs win je nooit', () => {
+  const uit = { name: 'Hooftprijs', chance: 1, enabled: false };
+
+  assert.equal(winsMainPrize({ deviation: 0, main: uit, tolerance: 0.05 }), false);
+});
+
+test('een uitgeschakelde hoofdprijs komt niet op de rol', () => {
+  const rol = buildReel(driePrijzen, MAIN_PRIZE_ID, seededRandom(1), {
+    name: 'Hooftprijs',
+    chance: 1,
+    enabled: false
+  });
+
+  assert.ok(!rol.some((item) => item.label === 'Hooftprijs'), 'de hoofdprijs staat op de rol');
+});
+
+test('de trekking kan de uitgeschakelde hoofdprijs niet opleveren', () => {
+  const prijs = pickPrize(driePrijzen, () => 0.0001, {
+    name: 'Hooftprijs',
+    chance: 50,
+    enabled: false
+  });
+
+  assert.notEqual(prijs?.id, MAIN_PRIZE_ID);
+});
+
+test('een opgeslagen hoofdprijs zonder vinkje blijft aan', () => {
+  const gelezen = readMainPrize({ name: 'Hooftprijs', chance: 1 });
+
+  assert.equal(gelezen.enabled, true);
+  assert.equal(gelezen.name, 'Hooftprijs');
+  assert.equal(gelezen.chance, 1);
+});
+
+test('een opgeslagen uitgeschakelde hoofdprijs blijft uit', () => {
+  const gelezen = readMainPrize({ name: 'Hooftprijs', chance: 1, enabled: false });
+
+  assert.equal(gelezen.enabled, false);
+});
+
+test('zonder opgeslagen hoofdprijs krijg je de standaard', () => {
+  const gelezen = readMainPrize(undefined);
+
+  assert.equal(gelezen.name, DEFAULT_MAIN_PRIZE.name);
+  assert.equal(gelezen.chance, DEFAULT_MAIN_PRIZE.chance);
+  assert.equal(gelezen.enabled, DEFAULT_MAIN_PRIZE.enabled);
+});
+
+test('de kans van een opgeslagen hoofdprijs blijft binnen de grenzen', () => {
+  const gelezen = readMainPrize({ name: 'Hooftprijs', chance: 900 });
+
+  assert.equal(gelezen.chance, MAX_MAIN_PRIZE_CHANCE);
 });

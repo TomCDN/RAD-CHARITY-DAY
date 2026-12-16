@@ -191,7 +191,12 @@ De vlokken zijn verdeeld over vier lagen:
 | `far` | kleine, traag vallende puntjes |
 | `mid` | gewone sneeuwvlokken |
 | `near` | grote, snelle vlokken die als een streek langs bewegen |
-| `bokeh` | grote, wazige vlekken: de lens staat net buiten focus |
+| `bokeh` | grote ringvormige vlekken: de lens staat net buiten focus |
+
+Verder krijgt elke vlok zijn eigen **windrichting**, zijn eigen **tuimeling**
+en zijn eigen **tint**. Echte sneeuw is niet wit maar grijs, en de lucht
+oogt daardoor zachter dan een muur van wit. Een deel van de vlokken
+**schittert** even: die vangen het licht van de kerstlampen.
 
 De laag `near` is verticaal opgerekt. Dat is de bewegingsonscherpte van de
 camera: een snelle vlok wordt een streep in plaats van een stip.
@@ -341,7 +346,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 215 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol, de kindermodus en de sneeuw
+npm test                 # 222 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol, de kindermodus en de sneeuw
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

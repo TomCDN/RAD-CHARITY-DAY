@@ -253,6 +253,9 @@ button { cursor: pointer; }
  *  beneden en zwaait tegelijk heen en weer. De val zit op het element
  *  zelf en de zwaai op een binnenste laag. Zo blijft de val recht naar
  *  beneden gaan terwijl de vlok zijwaarts wiebelt.
+ *
+ *  De val drijft ook mee met de wind: elke vlok heeft een eigen
+ *  windrichting, waardoor de lucht niet uit evenwijdige banen bestaat.
  */
 .snow { position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden; }
 .snow-flake {
@@ -273,26 +276,60 @@ button { cursor: pointer; }
    *  helder en de uiteinden lopen zacht weg.
    */
   border-radius:50%;
-  background:radial-gradient(ellipse at 50% 30%, #fff, rgba(255,255,255,.6) 55%, rgba(255,255,255,0));
-  box-shadow:0 0 6px rgba(255,255,255,.4);
+  background:radial-gradient(ellipse at 50% 30%, var(--vlok-kern), rgba(255,255,255,.25) 58%, rgba(255,255,255,0));
+  box-shadow:0 0 6px rgba(255,255,255,.35);
+  /*  Elke laag zwaait in een eigen tempo. */
+  --sway-multiplier:1;
   animation-name:snow-sway;
   animation-timing-function:ease-in-out;
   animation-iteration-count:infinite;
-  animation-duration:var(--sway-duration, 5s);
+  animation-duration:calc(var(--sway-duration, 5s) * var(--sway-multiplier));
 }
-.snow-flake.depth-near::before { box-shadow:0 0 12px rgba(255,255,255,.55); }
-.snow-flake.depth-far::before { animation-duration:calc(var(--sway-duration, 5s) * 1.25); }
-.snow-flake.depth-near::before { animation-duration:calc(var(--sway-duration, 5s) * 0.8); }
-.snow-flake.depth-bokeh::before { animation-duration:calc(var(--sway-duration, 5s) * 1.4); }
+
+/*  De tinten van het licht dat de vlok terugkaatst. */
+.snow-flake.tone-white { --vlok-kern:#fff; }
+.snow-flake.tone-cream { --vlok-kern:#fff4dc; }
+.snow-flake.tone-cool  { --vlok-kern:#dce9ff; }
+.snow-flake.tone-gold  { --vlok-kern:#ffe6a8; }
+
+.snow-flake.depth-far::before    { --sway-multiplier:1.25; }
+.snow-flake.depth-near::before   { --sway-multiplier:0.8; }
+.snow-flake.depth-bokeh::before  { --sway-multiplier:1.4; }
+.snow-flake.depth-near::before   { box-shadow:0 0 12px rgba(255,255,255,.5); }
+
+/*
+ *  De bokeh-vlekken zijn geen punt maar een ring: het midden is leeg en de
+ *  rand vangt het licht. Dat is hoe een onscherpe lens een puntlampje
+ *  weergeeft.
+ */
+.snow-flake.depth-bokeh::before {
+  background:radial-gradient(circle at 50% 50%, rgba(255,255,255,0) 42%, var(--vlok-kern) 62%, rgba(255,255,255,.12) 78%, rgba(255,255,255,0));
+  box-shadow:0 0 22px rgba(255,255,255,.16);
+}
+
+/*
+ *  Een schitterende vlok vangt af en toe het licht van de kerstlampen.
+ *  Dat is een tweede animatie op de helderheid.
+ */
+.snow-flake.sparkle::before {
+  animation-name:snow-sway, snow-twinkle;
+  animation-duration:calc(var(--sway-duration, 5s) * var(--sway-multiplier)), var(--twinkle-duration, 3s);
+  animation-delay:0s, var(--twinkle-delay, 0s);
+}
+.snow-flake.sparkle.tone-gold::before { box-shadow:0 0 10px rgba(255,215,106,.7); }
 
 @keyframes snow-fall {
-  from { transform:translate3d(0, -12vh, 0); }
-  to   { transform:translate3d(0, 112vh, 0); }
+  from { transform:translate3d(0, -12vh, 0) rotate(0deg); }
+  to   { transform:translate3d(var(--wind, 0vh), 112vh, 0) rotate(var(--spin, 0deg)); }
 }
 @keyframes snow-sway {
   0%   { transform:translate3d(calc(var(--sway, 12px) * -1), 0, 0); }
   50%  { transform:translate3d(var(--sway, 12px), 0, 0); }
   100% { transform:translate3d(calc(var(--sway, 12px) * -1), 0, 0); }
+}
+@keyframes snow-twinkle {
+  0%, 72%, 100% { filter:brightness(1); }
+  82%           { filter:brightness(1.9); }
 }
 .lights { position:absolute;top:95px;left:0;right:0;height:12px;z-index:15;display:flex;justify-content:space-around;pointer-events:none; }
 .lights i { width:7px;height:7px;border-radius:50%;background:#d8ac4b;box-shadow:0 0 10px #d8ac4b;animation:blink 2.4s infinite alternate; }

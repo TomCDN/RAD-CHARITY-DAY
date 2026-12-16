@@ -630,13 +630,29 @@ De sneeuw op de achtergrond bestaat uit losse vlokken, niet uit een achtergrondp
 | `bokeh` | 18 – 34 px | 16 – 26 s | 5 – 10 px |
 
 Die lagen geven de lucht diepte: ver weg zijn de vlokken klein en traag, dichtbij
-groot en snel. De laag `bokeh` bestaat uit grote, wazige vlekken en bootst het
-scherpte-effect van een lens na die net buiten focus staat.
+groot en snel. De laag `bokeh` bestaat uit grote, ringvormige vlekken en bootst
+het scherpte-effect van een lens na die net buiten focus staat.
+
+Elke vlok krijgt vier eigen eigenschappen, en dat is wat de sneuwlaag
+natuurlijk maakt in plaats van mechanisch:
+
+| Eigenschap | Wat het doet |
+|---|---|
+| **wind** | een verplaatsing over de hele val, naar links of naar rechts |
+| **spin** | hoeveel graden de vlok tuimelt tijdens de val |
+| **tone** | de kleur van het teruggekaatste licht: wit, crème, koel of goud |
+| **sparkle** | een flits op de helderheid, alsof de vlok het licht vangt |
+
+Zonder die wind zouden alle vlokken in evenwijdige banen vallen, en zonder de
+tuimeling zouden ze met strakke rechte lijnen naar beneden zakken. De wind is
+bewust klein gehouden: wordt hij te groot, dan drijft de vlok het scherm uit en
+de sneeuw oogt als regen.
 
 Elke vlok krijgt een eigen **zwaai**: hij wiebelt tijdens de val heen en weer.
 Dat gebeurt in CSS op een binnenste laag (`::before`), terwijl de val op het
 element zelf zit. Zo blijft de val recht naar beneden gaan en beweegt de vlok
-alleen zijwaarts.
+alleen zijwaarts. De schittering is een tweede animatie op diezelfde laag, met
+een eigen vertraging zodat niet alle vlokken tegelijk flitsen.
 
 De laag `near` wordt verticaal **opgerekt** (`stretch`). Een snelle vlok wordt
 daardoor een streek in plaats van een stip: dat is de bewegingsonscherpte van

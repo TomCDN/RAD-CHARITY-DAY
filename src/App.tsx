@@ -102,7 +102,7 @@ function SnowLayer() {
       {flakes.map((flake) => (
         <i
           key={flake.id}
-          className={`snow-flake depth-${flake.depth}`}
+          className={`snow-flake depth-${flake.depth} tone-${flake.tone}${flake.sparkle ? ' sparkle' : ''}`}
           style={{
             left: `${flake.left}%`,
             width: `${flake.size.toFixed(2)}px`,
@@ -116,7 +116,15 @@ function SnowLayer() {
             animationDuration: `${flake.duration.toFixed(2)}s`,
             animationDelay: `${flake.delay.toFixed(2)}s`,
             '--sway': `${flake.sway.toFixed(1)}px`,
-            '--sway-duration': `${flake.swayDuration.toFixed(2)}s`
+            '--sway-duration': `${flake.swayDuration.toFixed(2)}s`,
+            '--wind': `${flake.wind.toFixed(2)}vh`,
+            '--spin': `${flake.spin.toFixed(0)}deg`,
+            '--twinkle-duration': `${flake.twinkleDuration.toFixed(2)}s`,
+            /*
+             *  De schittering begint op een eigen moment, anders knipperen
+             *  alle schitterende vlokken tegelijk.
+             */
+            '--twinkle-delay': `${(-flake.delay * 2.3 % flake.twinkleDuration).toFixed(2)}s`
           } as CSSProperties}
         />
       ))}

@@ -122,6 +122,61 @@ test('snelle vlokken worden verder opgerekt dan trage vlokken', () => {
   assert.ok(gemiddelde(dicht) > gemiddelde(ver), 'de nabije vlokken worden niet verder opgerekt');
 });
 
+test('de vlokken drijven niet allemaal dezelfde kant op', () => {
+  const vlokken = buildSnow(120);
+  const links = vlokken.filter((vlok) => vlok.wind < 0).length;
+  const rechts = vlokken.filter((vlok) => vlok.wind > 0).length;
+
+  /*
+   *  Zonder wind zouden alle vlokken in evenwijdige banen vallen. Met een
+   *  eigen windrichting per vlok verdeelt de lucht zich.
+   */
+  assert.ok(links > 0, 'geen enkele vlok drijft naar links');
+  assert.ok(rechts > 0, 'geen enkele vlok drijft naar rechts');
+});
+
+test('de wind blijft binnen de schermhoogte', () => {
+  for (const vlok of buildSnow(80)) {
+    assert.ok(vlok.wind > -40 && vlok.wind < 40, `de wind is te sterk: ${vlok.wind}`);
+  }
+});
+
+test('vlokken dichtbij tuimelen sterker dan vlokken ver weg', () => {
+  const vlokken = buildSnow(120);
+  const ver = vlokken.filter((vlok) => vlok.depth === 'far');
+  const dicht = vlokken.filter((vlok) => vlok.depth === 'near');
+
+  const gemiddelde = (lijst) => lijst.reduce((sum, vlok) => sum + vlok.spin, 0) / lijst.length;
+
+  assert.ok(gemiddelde(dicht) > gemiddelde(ver), 'de nabije vlokken tuimelen niet sterker');
+});
+
+test('de vlokken hebben elk een tint', () => {
+  const tinten = new Set(buildSnow(80).map((vlok) => vlok.tone));
+  assert.ok(tinten.size > 1, 'alle vlokken hebben dezelfde tint');
+});
+
+test('niet alle vlokken zijn wit', () => {
+  const vlokken = buildSnow(120);
+  const wit = vlokken.filter((vlok) => vlok.tone === 'white').length;
+
+  assert.ok(wit < vlokken.length, 'alle vlokken zijn wit');
+});
+
+test('slechts een deel van de vlokken schittert', () => {
+  const vlokken = buildSnow(120);
+  const schitterend = vlokken.filter((vlok) => vlok.sparkle).length;
+
+  assert.ok(schitterend > 0, 'geen enkele vlok schittert');
+  assert.ok(schitterend < vlokken.length / 2, 'te veel vlokken schitteren');
+});
+
+test('de bokeh-vlekken schitteren nooit', () => {
+  for (const vlok of buildSnow(120).filter((vlok) => vlok.depth === 'bokeh')) {
+    assert.equal(vlok.sparkle, false);
+  }
+});
+
 test('de generator bepaalt de uitkomst', () => {
   /*
    *  Met een vaste generator krijg je altijd dezelfde sneeuw. Zo is de

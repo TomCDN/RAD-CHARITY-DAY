@@ -618,6 +618,37 @@ gecachet worden.
 
 Heb je niets gewonnen, dan blijft de rol verborgen en komt er meteen JAMMER.
 
+### De sneeuw
+
+De sneeuw op de achtergrond bestaat uit losse vlokken, niet uit een achtergrondpatroon. De vlokken staan in [src/snow.ts](src/snow.ts) en worden verdeeld over vier lagen:
+
+| Laag | Grootte | Valtijd | Onscherpte |
+|---|---|---|---|
+| `far` | 1,4 – 3 px | 22 – 34 s | 0,6 – 1,2 px |
+| `mid` | 3,2 – 5,4 px | 13 – 21 s | 0,2 – 0,7 px |
+| `near` | 6 – 10 px | 8,5 – 14 s | 0 – 0,3 px |
+| `bokeh` | 18 – 34 px | 16 – 26 s | 5 – 10 px |
+
+Die lagen geven de lucht diepte: ver weg zijn de vlokken klein en traag, dichtbij
+groot en snel. De laag `bokeh` bestaat uit grote, wazige vlekken en bootst het
+scherpte-effect van een lens na die net buiten focus staat.
+
+Elke vlok krijgt een eigen **zwaai**: hij wiebelt tijdens de val heen en weer.
+Dat gebeurt in CSS op een binnenste laag (`::before`), terwijl de val op het
+element zelf zit. Zo blijft de val recht naar beneden gaan en beweegt de vlok
+alleen zijwaarts.
+
+De laag `near` wordt verticaal **opgerekt** (`stretch`). Een snelle vlok wordt
+daardoor een streek in plaats van een stip: dat is de bewegingsonscherpte van
+de camera.
+
+Elke vlok start met een negatieve vertraging. Daardoor staat het scherm bij
+het opstarten al vol in plaats van leeg te beginnen, en valen de vlokken niet
+allemaal tegelijk.
+
+De animatie draait volledig in CSS, dus er kost geen JavaScript. De vlokken
+worden één keer berekend en daarna alleen hertekend.
+
 ---
 
 ## 9. Wat er nodig is om het te laten werken

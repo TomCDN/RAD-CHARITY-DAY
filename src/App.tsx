@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   buildWheel,
   calculateWinChance,
@@ -55,6 +55,7 @@ import {
   readKidsMode,
   type KidsMode
 } from './kindermodus';
+import { buildSnow, type SnowFlake } from './snow';
 
 /*  Een label van een radvak, op de juiste plek en passend geschaald. */
 function WheelLabel(props: {
@@ -82,6 +83,46 @@ function WheelLabel(props: {
 }
 
 type GameState = 'READY' | 'RUNNING' | 'RESULT' | 'SPINNING' | 'REELING' | 'FINISHED';
+
+/*
+ *  De sneeuw op de achtergrond.
+ *
+ *  De vlokken worden één keer berekend en daarna alleen hertekend. Ze
+ *  vallen met CSS, dus de animatie kost geen JavaScript.
+ */
+function SnowLayer() {
+  const [flakes, setFlakes] = useState<SnowFlake[]>([]);
+
+  useEffect(() => {
+    setFlakes(buildSnow());
+  }, []);
+
+  return (
+    <div className="snow" aria-hidden="true">
+      {flakes.map((flake) => (
+        <i
+          key={flake.id}
+          className={`snow-flake depth-${flake.depth}`}
+          style={{
+            left: `${flake.left}%`,
+            width: `${flake.size.toFixed(2)}px`,
+            /*
+             *  Een snelle vlok wordt een streep: hij is hoger dan breed.
+             *  Dat is de bewegingsonscherpte van de camera.
+             */
+            height: `${(flake.size * flake.stretch).toFixed(2)}px`,
+            opacity: flake.opacity,
+            filter: flake.blur > 0 ? `blur(${flake.blur.toFixed(2)}px)` : undefined,
+            animationDuration: `${flake.duration.toFixed(2)}s`,
+            animationDelay: `${flake.delay.toFixed(2)}s`,
+            '--sway': `${flake.sway.toFixed(1)}px`,
+            '--sway-duration': `${flake.swayDuration.toFixed(2)}s`
+          } as CSSProperties}
+        />
+      ))}
+    </div>
+  );
+}
 
 /*
  *  De prijzenlijst in de instellingen.
@@ -1129,7 +1170,7 @@ export default function App() {
 
   return (
     <main className={`app state-${gameState.toLowerCase()} ${settings.snow ? 'snow-on' : ''}`}>
-      {settings.snow && <div className="snow" aria-hidden="true" />}
+      {settings.snow && <SnowLayer />}
       <div className="lights" aria-hidden="true">{Array.from({ length: 16 }).map((_, i) => <i key={i} />)}</div>
 
       <header className="topbar">

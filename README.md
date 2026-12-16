@@ -178,6 +178,30 @@ De wiskunde staat in [src/wheel-spin.ts](src/wheel-spin.ts), met tests in
 [test/wheel-spin.test.js](test/wheel-spin.test.js). Meer uitleg staat in
 [HOE-DIT-WERKT.md](HOE-DIT-WERKT.md).
 
+## De sneeuw
+
+Op de achtergrond valt een laag sneeuw. Elke vlok is een los element met
+een eigen grootte, snelheid, zwaai en hoeveelheid onscherpte. Daardoor
+ligt de lucht vol diepte in plaats van een vast patroon van stippen.
+
+De vlokken zijn verdeeld over vier lagen:
+
+| Laag | Oogt als |
+|---|---|
+| `far` | kleine, traag vallende puntjes |
+| `mid` | gewone sneeuwvlokken |
+| `near` | grote, snelle vlokken die als een streek langs bewegen |
+| `bokeh` | grote, wazige vlekken: de lens staat net buiten focus |
+
+De laag `near` is verticaal opgerekt. Dat is de bewegingsonscherpte van de
+camera: een snelle vlok wordt een streep in plaats van een stip.
+
+In Instellingen kun je de sneeuw aan- en uitzetten. Wie minder beweging wil,
+heeft daar de voorkeur voor.
+
+De vlokken worden berekend in [src/snow.ts](src/snow.ts), met tests in
+[test/snow.test.js](test/snow.test.js).
+
 ## ESP32
 
 De firmware staat in [esp32/christmas_button/](esp32/christmas_button/) als een volledige Arduino-sketch (mapnaam = sketchnaam, anders weigert de Arduino IDE hem):
@@ -317,7 +341,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 197 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol en de kindermodus
+npm test                 # 215 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol, de kindermodus en de sneeuw
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```
@@ -340,12 +364,14 @@ src/
 ├── wheel-spin.ts      ← wiskunde van het rad (kans, trekking, spinverloop)
 ├── prizes.ts          ← de prijzen, hun kansen en de keuze van de winnaar
 ├── kindermodus.ts     ← de kindermodus: eigen prijzen en kansverlaging
+├── snow.ts            ← de sneeuw: de vlokken en hun diepte
 └── reel.ts            ← de woordrol met de prijsnamen
 
 test/
 ├── wheel-spin.test.js ← tests van het rad
 ├── prizes.test.js     ← tests van de prijzen en hun kansen
 ├── kindermodus.test.js ← tests van de kindermodus
+├── snow.test.js       ← tests van de sneeuw
 ├── reel.test.js       ← tests van de rol
 └── serial-*.test.js   ← tests van de backend
 

@@ -246,10 +246,53 @@ button { cursor: pointer; }
 .confetti-piece.drift-2 { animation-name:confetti-drift-2; }
 .confetti-piece.drift-3 { animation-name:confetti-drift-3; }
 
-.snow { position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.25;
-  background-image:radial-gradient(circle,#fff 0 1px,transparent 1.5px),radial-gradient(circle,#fff 0 1px,transparent 1.5px);
-  background-size:38px 38px,67px 67px;background-position:0 0,17px 21px;
-  animation:snow 18s linear infinite;
+/*
+ *  De sneeuw.
+ *
+ *  Elke vlok is een los element met een eigen animatie: hij valt naar
+ *  beneden en zwaait tegelijk heen en weer. De val zit op het element
+ *  zelf en de zwaai op een binnenste laag. Zo blijft de val recht naar
+ *  beneden gaan terwijl de vlok zijwaarts wiebelt.
+ */
+.snow { position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden; }
+.snow-flake {
+  position:absolute;
+  top:-12vh;
+  animation-name:snow-fall;
+  animation-timing-function:linear;
+  animation-iteration-count:infinite;
+  will-change:transform;
+}
+.snow-flake::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  /*
+   *  De vlok is een bol, maar hij wordt verticaal opgerekt. Met een
+   *  randradius van 50% wordt hij een zachte capsule: het midden blijft
+   *  helder en de uiteinden lopen zacht weg.
+   */
+  border-radius:50%;
+  background:radial-gradient(ellipse at 50% 30%, #fff, rgba(255,255,255,.6) 55%, rgba(255,255,255,0));
+  box-shadow:0 0 6px rgba(255,255,255,.4);
+  animation-name:snow-sway;
+  animation-timing-function:ease-in-out;
+  animation-iteration-count:infinite;
+  animation-duration:var(--sway-duration, 5s);
+}
+.snow-flake.depth-near::before { box-shadow:0 0 12px rgba(255,255,255,.55); }
+.snow-flake.depth-far::before { animation-duration:calc(var(--sway-duration, 5s) * 1.25); }
+.snow-flake.depth-near::before { animation-duration:calc(var(--sway-duration, 5s) * 0.8); }
+.snow-flake.depth-bokeh::before { animation-duration:calc(var(--sway-duration, 5s) * 1.4); }
+
+@keyframes snow-fall {
+  from { transform:translate3d(0, -12vh, 0); }
+  to   { transform:translate3d(0, 112vh, 0); }
+}
+@keyframes snow-sway {
+  0%   { transform:translate3d(calc(var(--sway, 12px) * -1), 0, 0); }
+  50%  { transform:translate3d(var(--sway, 12px), 0, 0); }
+  100% { transform:translate3d(calc(var(--sway, 12px) * -1), 0, 0); }
 }
 .lights { position:absolute;top:95px;left:0;right:0;height:12px;z-index:15;display:flex;justify-content:space-around;pointer-events:none; }
 .lights i { width:7px;height:7px;border-radius:50%;background:#d8ac4b;box-shadow:0 0 10px #d8ac4b;animation:blink 2.4s infinite alternate; }
@@ -402,7 +445,9 @@ button { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .confetti-piece { animation-duration:12s!important; }
-  .snow { animation-duration:60s; }
+  /*  De sneeuw valt trager en zwaait veel minder uit. */
+  .snow-flake { animation-duration:60s!important; }
+  .snow-flake::before { animation-duration:14s!important; }
 }
 
 @media (max-width:900px) {

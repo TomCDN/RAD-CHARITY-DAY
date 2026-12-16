@@ -6,6 +6,10 @@ Lokale React/Node.js-app voor het kerstspel met een fysieke ESP32-knop. De lapto
 > De firmware zelf heeft **geen** externe library nodig; alleen het boardpakket
 > *esp32 by Espressif Systems* in de Arduino IDE.
 
+> **Ben je de host van het spel? Lees dan [ORGANISATIEGIDS.md](ORGANISATIEGIDS.md).**
+> Daarin staat stap voor stap wat je instelt, hoe een ronde verloopt en wat alle
+> getallen betekenen.
+
 ## Starten
 
 Open een terminal in de projectmap en voer uit:

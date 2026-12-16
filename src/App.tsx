@@ -15,9 +15,15 @@ import {
   type Wheel
 } from './wheel-spin';
 import {
+  DEFAULT_MAIN_PRIZE,
   DEFAULT_PRIZE_LIST,
+  MAIN_PRIZE_ID,
+  MAX_MAIN_PRIZE_CHANCE,
   balanceChances,
   buildReel,
+  effectiveChances,
+  hasMainPrize,
+  mainPrizeChance,
   makePrizeId,
   namedPrizes,
   pickPrize,
@@ -27,6 +33,8 @@ import {
   updatePrizeChance,
   useAutoChances,
   useManualChances,
+  winsMainPrize,
+  type MainPrize,
   type Prize,
   type PrizeList,
   type ReelItem
@@ -94,6 +102,14 @@ type Settings = {
   prizes: PrizeList;
   /*  Hoelang de rol met de prijzen doorgaat, in seconden. */
   reelDuration: number;
+  /*
+   *  De hoofdprijs: die krijg je als je precies op de doeltijd stopt.
+   */
+  mainPrize: MainPrize;
+  /*
+   *  Hoeveel seconden je maximaal mag afwijken en nog de hoofdprijs krijgt.
+   */
+  mainPrizeTolerance: number;
 };
 type Round = {
   number: number;
@@ -103,6 +119,8 @@ type Round = {
   won: boolean;
   /*  Welke prijs je won. Leeg als je niets won. */
   prize?: string;
+  /*  Kreeg je de hoofdprijs? */
+  mainPrize?: boolean;
 };
 
 const defaultSettings: Settings = {
@@ -115,7 +133,9 @@ const defaultSettings: Settings = {
   hideTimerDuringRun: true,
   pocketCount: DEFAULT_POCKET_COUNT,
   prizes: DEFAULT_PRIZE_LIST,
-  reelDuration: 10
+  reelDuration: 10,
+  mainPrize: DEFAULT_MAIN_PRIZE,
+  mainPrizeTolerance: 0.05
 };
 
 function readSettings(): Settings {
@@ -176,6 +196,8 @@ export default function App() {
   const [spinDurationMs, setSpinDurationMs] = useState(4500);
   /*  De prijs die je won. Leeg zolang de rol nog niet is stilstaan. */
   const [wonPrize, setWonPrize] = useState<string>('');
+  /*  Heb je de hoofdprijs gewonnen? */
+  const [wonMainPrize, setWonMainPrize] = useState(false);
   /*  De prijsnamen die op de rol staan: één blok met alle prijzen. */
   const [reelBase, setReelBase] = useState<ReelItem[]>([]);
   /*  De rij prijsnamen die over het scherm scrolt, herhaald tot ze lang genoeg is. */
@@ -646,12 +668,30 @@ export default function App() {
       const exactChance = calculateWinChance(deviation, settings.coefficient);
 
       /*
+       *  Stuit je precies genoeg op de doeltijd? Dan krijg je de hoofdprijs,
+       *  ongeacht het rad.
+       */
+      const hoofdPrijs = winsMainPrize({
+        deviation: stopped - settings.target,
+        main: settings.mainPrize,
+        tolerance: settings.mainPrizeTolerance
+      });
+
+      /*
        *  Het rad bepaalt de werkelijke kans: het aantal PRIJS-vakken gedeeld
        *  door het totale aantal vakken. We tonen die kans en gebruiken die ook
        *  voor de trekking. Zo kunnen het scherm en het rad nooit tegen elkaar in
        *  lopen.
+       *
+       *  De hoofdprijs telt mee binnen de winnende trekkingen: bij een kans
+       *  van 1% gaat 1% van de winnende trekkingen naar de hoofdprijs. Het
+       *  rad zelf verandert niet: dat blijft de kans op "iets winnen".
        */
-      const wheel = buildWheel({ prizePercent: exactChance, pocketCount: settings.pocketCount });
+      const mainChance = hoofdPrijs ? 0 : mainPrizeChance(settings.mainPrize);
+      const wheel = buildWheel({
+        prizePercent: exactChance,
+        pocketCount: settings.pocketCount
+      });
       const displayChance = Math.round(wheel.actualChance);
 
       setElapsed(stopped);
@@ -660,12 +700,16 @@ export default function App() {
       setWheel(wheel);
       tone(620, 0.12);
 
-      const isWinner = decideWinner(wheel.actualChance);
+      /*
+       *  Met de hoofdprijs wint je altijd: die kans is zeker. Zonder
+       *  hoofdprijs beslist het rad.
+       */
+      const isWinner = hoofdPrijs || decideWinner(wheel.actualChance);
       setWon(isWinner);
       setGameState('RESULT');
 
       resultTimerRef.current = window.setTimeout(() => {
-        spinWheel(isWinner, wheel, stopped);
+        spinWheel(isWinner, wheel, stopped, hoofdPrijs);
       }, 1200);
     } else if (gameState === 'FINISHED') {
       resetGame();
@@ -676,22 +720,37 @@ export default function App() {
     handleButtonRef.current = handleButton;
   }, [handleButton]);
 
-  function spinWheel(isWinner: boolean, wheel: Wheel, finalMeasuredTime: number) {
+  function spinWheel(
+    isWinner: boolean,
+    wheel: Wheel,
+    finalMeasuredTime: number,
+    isMainPrize = false,
+    gewoneKansen: number[] = []
+  ) {
     setGameState('SPINNING');
 
     /*
      *  Heb je gewonnen? Dan bepalen we welke prijs je krijgt. De kans op
      *  "iets winnen" komt uit het rad; welke prijs het is, hangt af van de
      *  kansen die je bij de prijzen hebt ingesteld.
+     *
+     *  Met de hoofdprijs wint je die altijd. Anders loopt de trekking
+     *  via het rad: met de kans per prijs, waarbij de kans op de gewone
+     *  prijzen procentueel is verkleind om ruimte te maken voor de
+     *  hoofdprijs.
      */
-    const prijs = isWinner ? pickPrize(settings.prizes, defaultRandom) : null;
+    const prijs = isWinner
+      ? (isMainPrize
+        ? { id: MAIN_PRIZE_ID, name: settings.mainPrize.name.trim(), chance: settings.mainPrize.chance }
+        : pickPrize(settings.prizes, defaultRandom, settings.mainPrize))
+      : null;
 
     /*
      *  De rol toont de prijsnamen. De winnende prijs komt op een willekeurige
      *  plek, zodat het er telkens anders uitziet. Hoeveel namen erop staan
      *  bepaalt het effect op de rol: het hangt af van de duur.
      */
-    const rolItems = buildReel(settings.prizes, prijs?.id ?? null, defaultRandom);
+    const rolItems = buildReel(settings.prizes, prijs?.id ?? null, defaultRandom, settings.mainPrize);
 
     const plan = computeSpinPlan({
       isWinner,
@@ -713,6 +772,7 @@ export default function App() {
     setReelOffset(0);
     setLandedIndex(-1);
     setLandedPrize('');
+    setWonMainPrize(isMainPrize);
     /*
      *  De rol blijft verborgen tot hij echt gaat draaien. Anders zie je de
      *  prijsnamen al staan voordat het rad klaar is met draaien.
@@ -743,7 +803,8 @@ export default function App() {
         deviation: Math.abs(finalMeasuredTime - settings.target),
         chance: Math.round(wheel.actualChance),
         won: isWinner,
-        prize: ''
+        prize: '',
+        mainPrize: isMainPrize
       };
       setRounds((current) => [...current, round]);
       tone(isWinner ? 880 : 180, isWinner ? 0.5 : 0.35);
@@ -768,6 +829,7 @@ export default function App() {
     setMeasured(null);
     setWon(null);
     setWonPrize('');
+    setWonMainPrize(false);
     setLandedPrize('');
     setReelBase([]);
     setReelItems([]);
@@ -786,17 +848,39 @@ export default function App() {
     setMeasured(seconds);
 
     const exactChance = calculateWinChance(Math.abs(seconds - settings.target), settings.coefficient);
-    const wheel = buildWheel({ prizePercent: exactChance, pocketCount: settings.pocketCount });
+
+    /*
+     *  Ook in de simulatie geldt: precies genoeg op de doeltijd geeft de
+     *  hoofdprijs.
+     */
+    const hoofdPrijs = winsMainPrize({
+      deviation: seconds - settings.target,
+      main: settings.mainPrize,
+      tolerance: settings.mainPrizeTolerance
+    });
+
+    const mainChance = hoofdPrijs ? 0 : mainPrizeChance(settings.mainPrize);
+    const wheel = buildWheel({
+      prizePercent: Math.min(100, exactChance + mainChance),
+      pocketCount: settings.pocketCount
+    });
     setChance(Math.round(wheel.actualChance));
     setWheel(wheel);
 
-    const result = decideWinner(wheel.actualChance);
+    const result = hoofdPrijs || decideWinner(wheel.actualChance);
     setWon(result);
     setGameState('RESULT');
-    resultTimerRef.current = window.setTimeout(() => spinWheel(result, wheel, seconds), 900);
+    resultTimerRef.current = window.setTimeout(() => spinWheel(result, wheel, seconds, hoofdPrijs), 900);
   }
 
   const prizePercent = chance;
+  /*
+   *  De kansen van de gewone prijzen, zoals ze in het spel tellen. Met een
+   *  hoofdprijs wordt de kans op de gewone prijzen evenredig kleiner.
+   */
+  const effectiveKansen = effectiveChances(settings.prizes, settings.mainPrize);
+  /*  Is er een hoofdprijs? Dan verandert de verdeling van de prijzen. */
+  const hoofdprijsAanwezig = hasMainPrize(settings.mainPrize);
   const wheelLabels = computeWheelLabels(wheel);
   const stats = {
     best: rounds.length ? Math.min(...rounds.map((r) => r.deviation)) : null,
@@ -961,10 +1045,10 @@ export default function App() {
         )
       )}
       {gameState === 'FINISHED' && (
-        <div className={`finish-overlay ${won ? 'win' : 'lose'}`}>
+        <div className={`finish-overlay ${won ? 'win' : 'lose'} ${wonMainPrize ? 'main' : ''}`}>
           {won ? (
             <>
-              <h1>GEFELICITEERD!</h1>
+              <h1>{wonMainPrize ? 'HOOFDPRIJS!' : 'GEFELICITEERD!'}</h1>
               {landedPrize ? <p className="won-prize">{landedPrize}</p> : <p>JE HEBT EEN PRIJS GEWONNEN!</p>}
             </>
           ) : (
@@ -1026,6 +1110,84 @@ export default function App() {
             </label>
 
             {/*
+              *  De hoofdprijs. Die krijg je als je precies genoeg op de
+              *  doeltijd stopt. De kans telt mee met het rad: de overige
+              *  prijzen worden procentueel evenredig kleiner gemaakt.
+              */}
+            <div className="prize-panel main-prize-panel">
+              <h3>Hoofdprijs</h3>
+              <p className="prize-help">
+                Stopt je precies op de doeltijd, dan krijg je deze prijs. De kans
+                telt mee met het rad: de overige prijzen worden evenredig kleiner.
+              </p>
+
+              <label className="main-prize-name">
+                Naam van de hoofdprijs
+                <input
+                  type="text"
+                  placeholder="Bijvoorbeeld: Hooftprijs"
+                  value={settings.mainPrize.name}
+                  onChange={(event) => setSettings({
+                    ...settings,
+                    mainPrize: { ...settings.mainPrize, name: event.target.value }
+                  })}
+                />
+              </label>
+
+              <label className="main-prize-chance">
+                Kans op de hoofdprijs
+                <div className="prize-chance">
+                  <input
+                    type="number"
+                    min="0"
+                    max={MAX_MAIN_PRIZE_CHANCE}
+                    step="0.1"
+                    disabled={settings.mainPrize.name.trim().length === 0}
+                    value={settings.mainPrize.chance}
+                    onChange={(event) => {
+                      const waarde = Number(event.target.value);
+                      if (!Number.isFinite(waarde)) return;
+                      setSettings({
+                        ...settings,
+                        mainPrize: { ...settings.mainPrize, chance: Math.min(MAX_MAIN_PRIZE_CHANCE, Math.max(0, waarde)) }
+                      });
+                    }}
+                  />
+                  <span className="prize-percent">%</span>
+                </div>
+              </label>
+
+              <label className="main-prize-tolerance">
+                Maximaal afwijken
+                <div className="prize-chance">
+                  <input
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    disabled={settings.mainPrize.name.trim().length === 0}
+                    value={settings.mainPrizeTolerance}
+                    onChange={(event) => {
+                      const waarde = Number(event.target.value);
+                      if (!Number.isFinite(waarde)) return;
+                      setSettings({
+                        ...settings,
+                        mainPrizeTolerance: Math.min(1, Math.max(0, waarde))
+                      });
+                    }}
+                  />
+                  <span className="prize-percent">sec</span>
+                </div>
+              </label>
+
+              <small className="main-prize-note">
+                {settings.mainPrize.name.trim().length === 0
+                  ? 'Zonder naam is er geen hoofdprijs.'
+                  : `Je wint de hoofdprijs bij een afwijking tot ${settings.mainPrizeTolerance.toFixed(2)} seconden.`}
+              </small>
+            </div>
+
+            {/*
               *  De prijzen. Per prijs kun je een kans instellen. Laat je die
               *  leeg, dan verdeelt het spel de kans automatisch over alle
               *  prijzen, zodat het totaal op 100% uitkomt.
@@ -1042,6 +1204,11 @@ export default function App() {
                 {settings.prizes.prizes.map((prize, index) => {
                   const kans = resolvedChances(settings.prizes)[index];
                   const automatisch = prize.chance === null;
+                  /*
+                   *  Met een hoofdprijs wordt de kans op de gewone prijzen
+                   *  evenredig kleiner. Dat is de kans die in het spel telt.
+                   */
+                  const effectief = effectiveKansen[index] ?? kans;
 
                   return (
                     <div key={prize.id} className="prize-row">
@@ -1074,6 +1241,11 @@ export default function App() {
                         />
                         <span className="prize-percent">%</span>
                       </div>
+                      {hoofdprijsAanwezig && Math.abs(effectief - kans) > 0.05 && (
+                        <span className="prize-effective" title="Zo groot is de kans in het spel, na aftrek van de hoofdprijs">
+                          {effectief.toFixed(1)}%
+                        </span>
+                      )}
                       <button
                         type="button"
                         className="prize-auto"
@@ -1197,7 +1369,10 @@ export default function App() {
               {rounds.slice(-8).reverse().map((round) => (
                 <div key={round.number}>
                   <span>#{round.number}</span><strong>{round.time.toFixed(2)} s</strong>
-                  <span>{round.chance}% kans</span><b className={round.won ? 'win-text' : 'lose-text'}>{round.won ? 'PRIJS' : 'JAMMER'}</b>
+                  <span>{round.chance}% kans</span>
+                  <b className={round.won ? (round.mainPrize ? 'main-text' : 'win-text') : 'lose-text'}>
+                    {round.won ? (round.prize || 'PRIJS') : 'JAMMER'}
+                  </b>
                 </div>
               ))}
             </div>

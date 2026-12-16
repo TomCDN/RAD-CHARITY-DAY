@@ -44,6 +44,43 @@ export type PrizeList = {
   manual: boolean;
 };
 
+/*
+ *  De hoofdprijs: de prijs die je krijgt als je precies op de doeltijd
+ *  stopt.
+ */
+export type MainPrize = {
+  /*  De naam van de hoofdprijs. Leeg betekent: er is geen hoofdprijs. */
+  name: string;
+  /*
+   *  De kans op de hoofdprijs, in procenten van alle trekkingen.
+   *
+   *  Die kans telt mee met het rad: het rad toont PRIJS-vakken die samen
+   *  deze kans vormen. De overige prijzen worden procentueel evenredig
+   *  kleiner gemaakt, zodat het totaal op 100% blijft.
+   */
+  chance: number;
+};
+
+/*
+ *  De id van de hoofdprijs. Die is geen echte prijs uit de lijst, maar heeft
+ *  toch een id nodig om op de rol te kunnen staan.
+ */
+export const MAIN_PRIZE_ID = 'hoofdprijs';
+
+/*  De kans op de hoofdprijs als er geen hoofdprijs is. */
+export const NO_MAIN_PRIZE: MainPrize = { name: '', chance: 0 };
+
+/*  De standaard hoofdprijs. */
+export const DEFAULT_MAIN_PRIZE: MainPrize = { name: 'Hoofdprijs', chance: 1 };
+
+/*
+ *  De maximale kans op de hoofdprijs.
+ *
+ *  Bij meer dan de helft zou de rest van de prijzen nauwelijks nog kans
+ *  krijgen. 50% is een grens: alles daarboven is grotendeels hoofdprijs.
+ */
+export const MAX_MAIN_PRIZE_CHANCE = 50;
+
 /*  De prijzen waarmee het spel begint. */
 export const DEFAULT_PRIZES: Prize[] = [
   { id: 'p1', name: 'Kerstbol', chance: null },
@@ -126,6 +163,87 @@ export function resolvedChances(list: PrizeList): number[] {
  */
 export function totalChance(list: PrizeList): number {
   return resolvedChances(list).reduce((sum, chance) => sum + chance, 0);
+}
+
+/*
+ *  Heeft de speler een hoofdprijs ingesteld?
+ */
+export function hasMainPrize(main: MainPrize): boolean {
+  return main.name.trim().length > 0 && main.chance > 0;
+}
+
+/*
+ *  De kans op de hoofdprijs, begrensd op wat zinnig is.
+ */
+export function mainPrizeChance(main: MainPrize): number {
+  if (!hasMainPrize(main)) return 0;
+  return clamp(main.chance, 0, MAX_MAIN_PRIZE_CHANCE);
+}
+
+/*
+ *  Verdeelt de kans op de hoofdprijs over de gewone prijzen.
+ *
+ *  De kans op de hoofdprijs is een deel van de winnende trekkingen: bij een
+ *  kans van 1% gaat 1% van de trekkingen waarin je iets wint naar de
+ *  hoofdprijs. De overige 99% gaat naar de gewone prijzen.
+ *
+ *  De gewone prijzen worden daardoor procentueel evenredig kleiner gemaakt.
+ *  Bij een hoofdprijs van 1% en prijzen van 80/15/5 wordt dat:
+ *
+ *      79,2 / 14,85 / 4,95  en  1 voor de hoofdprijs
+ *
+ *  Zonder hoofdprijs verandert er niets.
+ */
+export function distributeMainPrizeChance(list: PrizeList, main: MainPrize): number[] {
+  const chances = resolvedChances(list);
+  if (chances.length === 0) return chances;
+
+  const mainChance = mainPrizeChance(main);
+  if (mainChance <= 0) return chances;
+
+  /*
+   *  De overgebleven kans voor de gewone prijzen.
+   */
+  const overig = 100 - mainChance;
+
+  const totaal = chances.reduce((sum, chance) => sum + chance, 0);
+  if (totaal <= 0) return chances;
+
+  /*
+   *  Evenredig kleiner maken. De laatste prijs krijgt het restje, zodat de
+   *  som exact op 100% uitkomt en er geen afrondingsfout ontstaat.
+   */
+  const geschaald = chances.map((chance) => (chance / totaal) * overig);
+  const rest = geschaald.slice(0, -1).reduce((sum, chance) => sum + chance, 0);
+  geschaald[geschaald.length - 1] = overig - rest;
+
+  return geschaald;
+}
+
+/*
+ *  De kansen van de gewone prijzen, zoals ze in het spel gebruikt worden.
+ *
+ *  Dat is de eigen kans, of de automatische verdeling, met de kans op de
+ *  hoofdprijs eraan afgepakt.
+ */
+export function effectiveChances(list: PrizeList, main: MainPrize = NO_MAIN_PRIZE): number[] {
+  return distributeMainPrizeChance(list, main);
+}
+
+/*
+ *  Heeft de speler de hoofdprijs gewonnen?
+ *
+ *  Dat is zo als de speler binnen de toegestane afwijking van de doeltijd
+ *  stopt. Die afwijking is instelbaar: met 0 seconden moet je precies op
+ *  de milliseconde stoppen.
+ */
+export function winsMainPrize(options: {
+  deviation: number;
+  main: MainPrize;
+  tolerance: number;
+}): boolean {
+  if (!hasMainPrize(options.main)) return false;
+  return Math.abs(options.deviation) <= Math.max(0, options.tolerance);
 }
 
 /*
@@ -225,25 +343,52 @@ export function updatePrizeChance(list: PrizeList, id: string, chance: number): 
  *  Welke prijs je krijgt, hangt af van de kansen binnen die groep: bij 60%
  *  winkans en prijzen van 50/50 krijg je 30% van alle trekkingen de ene prijs
  *  en 30% de andere.
+ *
+ *  Met een hoofdprijs is het percentage daarvan binnen de winnende
+ *  trekkingen: bij 1% hoofdprijs gaat 1% van de winningen naar de
+ *  hoofdprijs en 99% naar de gewone prijzen. Die hoofdprijs wordt apart
+ *  teruggegeven, want hij is geen gewone prijs uit de lijst.
  */
-export function pickPrize(list: PrizeList, random: RandomSource = Math.random): Prize | null {
+export function pickPrize(
+  list: PrizeList,
+  random: RandomSource = Math.random,
+  main: MainPrize = NO_MAIN_PRIZE
+): Prize | null {
   const prizes = namedPrizes(list.prizes);
   if (prizes.length === 0) return null;
 
+  const mainChance = mainPrizeChance(main);
   const chances = resolvedChances(list);
-  const total = chances.reduce((sum, chance) => sum + chance, 0);
 
   /*
    *  Zijn alle kansen nul, of is er maar één prijs? Dan valt er niets te
    *  kiezen: iedereen krijgt dezelfde prijs.
    */
-  if (total <= 0 || prizes.length === 1) return prizes[0];
+  if (chances.reduce((sum, chance) => sum + chance, 0) <= 0 || prizes.length === 1) {
+    return prizes[0];
+  }
 
-  const roll = random() * total;
+  /*
+   *  Eerst de hoofdprijs: met 1% kans is er 1% van de winnende trekkingen
+   *  de hoofdprijs.
+   */
+  if (mainChance > 0 && hasMainPrize(main)) {
+    if (random() * 100 < mainChance) {
+      return { id: MAIN_PRIZE_ID, name: main.name.trim(), chance: main.chance };
+    }
+  }
+
+  /*
+   *  De gewone prijzen verdelen de rest. Omdat de hoofdprijs zijn deel al
+   *  heeft gekregen, blijft er 100 − hoofdprijs over.
+   */
+  const overig = 100 - mainChance;
+  const totaal = chances.reduce((sum, chance) => sum + chance, 0);
+  const roll = random() * overig;
+
   let acc = 0;
-
   for (let i = 0; i < prizes.length; i += 1) {
-    acc += chances[i];
+    acc += (chances[i] / totaal) * overig;
     if (roll < acc) return prizes[i];
   }
 
@@ -266,7 +411,12 @@ export type ReelItem = {
  *  De rij bestaat uit de prijsnamen, met de winnende prijs erin. De winnende
  *  prijs komt op een willekeurige plek, zodat het er telkens anders uitziet.
  */
-export function buildReel(list: PrizeList, winnerId: string | null, random: RandomSource = Math.random): ReelItem[] {
+export function buildReel(
+  list: PrizeList,
+  winnerId: string | null,
+  random: RandomSource = Math.random,
+  main: MainPrize = NO_MAIN_PRIZE
+): ReelItem[] {
   const prizes = namedPrizes(list.prizes);
   if (prizes.length === 0) return [];
 
@@ -274,6 +424,14 @@ export function buildReel(list: PrizeList, winnerId: string | null, random: Rand
     label: prize.name.trim(),
     winner: prize.id === winnerId
   }));
+
+  /*
+   *  De hoofdprijs staat ook op de rol. Die is immers een van de prijzen
+   *  die je kunt winnen.
+   */
+  if (hasMainPrize(main)) {
+    items.push({ label: main.name.trim(), winner: MAIN_PRIZE_ID === winnerId });
+  }
 
   /*
    *  Zonder winnaar (de speler heeft niets gewonnen) tonen we gewoon de

@@ -350,6 +350,19 @@ Onder Instellingen → **Prijzen** bepaal je welke prijzen je kunt winnen.
 
 De kans op "iets winnen" komt uit je timing. De kansen bij de prijzen bepalen alleen **welke** prijs je wint. Met 60% winkans en prijzen van 80/20 wint je 48% van alle trekkingen de eerste prijs en 12% de tweede.
 
+### De hoofdprijs
+
+Stopt je precies op de doeltijd, dan krijg je de hoofdprijs. Onder **Hoofdprijs**
+in de instellingen stel je de naam, de kans en de maximale afwijking in (standaard
+0,05 seconden).
+
+De kans is een deel van de winnende trekkingen: bij 1% hoofdprijs gaat 1% van de
+trekkingen waarin je iets wint naar de hoofdprijs, en 99% naar de gewone prijzen.
+Die worden daardoor evenredig kleiner gemaakt. De instellingen tonen die
+effectieve kans naast de ingevulde waarde.
+
+Het rad zelf verandert niet: dat blijft de kans op "iets winnen" uit je timing.
+
 ### De prijsrol
 
 Na een winst draait er een rol met prijsnamen langs het scherm. Die rol stopt op de prijs die je wint; pas als de rol stilstaat komt de popup met de uitkomst. De duur van de rol stel je in met **Animatieduur prijsrol** (5 tot 30 seconden, standaard 10 seconden).

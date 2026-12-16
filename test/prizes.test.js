@@ -2,10 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_PRIZE_LIST,
+  MAIN_PRIZE_ID,
   MAX_PRIZE_CHANCE,
   autoChances,
   balanceChances,
   buildReel,
+  distributeMainPrizeChance,
+  effectiveChances,
+  hasMainPrize,
+  mainPrizeChance,
   makePrizeId,
   namedPrizes,
   pickPrize,
@@ -14,7 +19,8 @@ import {
   totalChance,
   updatePrizeChance,
   useAutoChances,
-  useManualChances
+  useManualChances,
+  winsMainPrize
 } from '../src/prizes.ts';
 
 /*  Een voorspelbare pseudo-randombron met een vaste seed (splitmix32). */
@@ -316,4 +322,170 @@ test('nieuwe prijzen krijgen een uniek id', () => {
 test('de namen op de rol zijn zonder spaties aan de randen', () => {
   const rol = buildReel(list([{ id: 'a', name: '  Kerstbol  ', chance: null }]), null, seededRandom(1));
   assert.equal(rol[0].label, 'Kerstbol');
+});
+
+/*
+ *  De hoofdprijs.
+ */
+
+const hoofd = { name: 'Hooftprijs', chance: 1 };
+const driePrijzen = list([
+  { id: 'a', name: 'Chocolade', chance: 80 },
+  { id: 'b', name: 'Boek', chance: 15 },
+  { id: 'c', name: 'Speelgoed', chance: 5 }
+], true);
+
+test('zonder naam is er geen hoofdprijs', () => {
+  assert.equal(hasMainPrize({ name: '', chance: 1 }), false);
+  assert.equal(mainPrizeChance({ name: '', chance: 1 }), 0);
+});
+
+test('zonder kans is er geen hoofdprijs', () => {
+  assert.equal(hasMainPrize({ name: 'Hooftprijs', chance: 0 }), false);
+  assert.equal(mainPrizeChance({ name: 'Hooftprijs', chance: 0 }), 0);
+});
+
+test('een hoofdprijs met naam en kans telt mee', () => {
+  assert.equal(hasMainPrize(hoofd), true);
+  assert.equal(mainPrizeChance(hoofd), 1);
+});
+
+test('de kans op de hoofdprijs is nooit meer dan de helft', () => {
+  assert.equal(mainPrizeChance({ name: 'Hooftprijs', chance: 90 }), 50);
+});
+
+test('de hoofdprijs neemt zijn deel van de kansen van de gewone prijzen', () => {
+  /*
+   *  Dit is de procentuele verdeling binnen de winnende trekkingen: 1%
+   *  gaat van de gewone prijzen af. 80/15/5 wordt 79,2/14,85/4,95.
+   */
+  const chances = distributeMainPrizeChance(driePrijzen, hoofd);
+
+  assert.ok(Math.abs(chances[0] - 79.2) < 0.001, `eerste prijs is ${chances[0]}`);
+  assert.ok(Math.abs(chances[1] - 14.85) < 0.001, `tweede prijs is ${chances[1]}`);
+  assert.ok(Math.abs(chances[2] - 4.95) < 0.001, `derde prijs is ${chances[2]}`);
+});
+
+test('de kansen van de gewone prijzen blijven op 99 procent samen', () => {
+  const chances = distributeMainPrizeChance(driePrijzen, hoofd);
+  const totaal = chances.reduce((sum, chance) => sum + chance, 0);
+
+  assert.ok(Math.abs(totaal - 99) < 0.0001, `het totaal is ${totaal}`);
+});
+
+test('zonder hoofdprijs veranderen de kansen niet', () => {
+  const zonder = effectiveChances(driePrijzen, { name: '', chance: 0 });
+  const origineel = resolvedChances(driePrijzen);
+
+  assert.deepEqual(zonder, origineel);
+});
+
+test('de hoofdprijs pakt evenredig van alle prijzen', () => {
+  /*
+   *  Twee prijzen van 50/50 met 10% hoofdprijs worden 45/45.
+   */
+  const twee = list([
+    { id: 'a', name: 'A', chance: 50 },
+    { id: 'b', name: 'B', chance: 50 }
+  ], true);
+  const chances = distributeMainPrizeChance(twee, { name: 'Hooftprijs', chance: 10 });
+
+  assert.ok(Math.abs(chances[0] - 45) < 0.001, `eerste prijs is ${chances[0]}`);
+  assert.ok(Math.abs(chances[1] - 45) < 0.001, `tweede prijs is ${chances[1]}`);
+});
+
+test('de hoofdprijs komt vaker voor dan de gewone prijzen bij een hoge kans', () => {
+  /*
+   *  Met 40% hoofdprijs en twee prijzen van 50/50 is de hoofdprijs met
+   *  40% van de trekkingen net zo waarschijnlijk als een gewone prijs.
+   */
+  const twee = list([
+    { id: 'a', name: 'A', chance: 50 },
+    { id: 'b', name: 'B', chance: 50 }
+  ], true);
+  const chances = effectiveChances(twee, { name: 'Hooftprijs', chance: 40 });
+
+  assert.ok(Math.abs(chances[0] - 30) < 0.001, `eerste prijs is ${chances[0]}`);
+  assert.ok(Math.abs(chances[1] - 30) < 0.001, `tweede prijs is ${chances[1]}`);
+});
+
+test('precies op de doeltijd geeft de hoofdprijs', () => {
+  const gewonnen = winsMainPrize({ deviation: 0, main: hoofd, tolerance: 0.05 });
+  assert.equal(gewonnen, true);
+});
+
+test('binnen de afwijking geeft de hoofdprijs', () => {
+  assert.equal(winsMainPrize({ deviation: 0.04, main: hoofd, tolerance: 0.05 }), true);
+  assert.equal(winsMainPrize({ deviation: -0.04, main: hoofd, tolerance: 0.05 }), true);
+});
+
+test('buiten de afwijking geeft geen hoofdprijs', () => {
+  assert.equal(winsMainPrize({ deviation: 0.06, main: hoofd, tolerance: 0.05 }), false);
+  assert.equal(winsMainPrize({ deviation: 0.5, main: hoofd, tolerance: 0.05 }), false);
+});
+
+test('zonder hoofdprijs win je die nooit', () => {
+  assert.equal(winsMainPrize({ deviation: 0, main: { name: '', chance: 1 }, tolerance: 0.05 }), false);
+});
+
+test('met een afwijking van nul moet je precies stoppen', () => {
+  assert.equal(winsMainPrize({ deviation: 0, main: hoofd, tolerance: 0 }), true);
+  assert.equal(winsMainPrize({ deviation: 0.001, main: hoofd, tolerance: 0 }), false);
+});
+
+test('de trekking kan de hoofdprijs opleveren', () => {
+  /*
+   *  Met een randombron die net onder de kans van de hoofdprijs blijft,
+   *  moet de hoofdprijs gekozen worden.
+   */
+  const prijs = pickPrize(driePrijzen, () => 0.005, hoofd);
+
+  assert.equal(prijs?.id, MAIN_PRIZE_ID);
+  assert.equal(prijs?.name, 'Hooftprijs');
+});
+
+test('de hoofdprijs wint in een procent van de winnende trekkingen', () => {
+  /*
+   *  Dit is de klacht die we moeten voorkomen: de hoofdprijs mag niet in
+   *  alle trekkingen zitten, maar alleen in het percentage dat is
+   *  ingesteld.
+   */
+  let hoofdprijzen = 0;
+  const trekkingen = 20000;
+
+  for (let i = 0; i < trekkingen; i += 1) {
+    const prijs = pickPrize(driePrijzen, seededRandom(i + 1), hoofd);
+    if (prijs?.id === MAIN_PRIZE_ID) hoofdprijzen += 1;
+  }
+
+  const percentage = (hoofdprijzen / trekkingen) * 100;
+
+  assert.ok(percentage > 0.5, `de hoofdprijs komt in ${percentage.toFixed(2)}% voor`);
+  assert.ok(percentage < 1.5, `de hoofdprijs komt in ${percentage.toFixed(2)}% voor`);
+});
+
+test('zonder hoofdprijs komt de trekking nooit op de hoofdprijs', () => {
+  const prijs = pickPrize(driePrijzen, () => 0.0001, { name: '', chance: 0 });
+
+  assert.notEqual(prijs?.id, MAIN_PRIZE_ID);
+});
+
+test('de hoofdprijs staat op de rol', () => {
+  const rol = buildReel(driePrijzen, MAIN_PRIZE_ID, seededRandom(1), hoofd);
+
+  assert.ok(rol.some((item) => item.label === 'Hooftprijs'), 'de hoofdprijs staat niet op de rol');
+});
+
+test('de hoofdprijs staat niet op de rol zonder hoofdprijs', () => {
+  const rol = buildReel(driePrijzen, null, seededRandom(1), { name: '', chance: 0 });
+
+  assert.ok(!rol.some((item) => item.label === 'Hooftprijs'), 'de hoofdprijs staat op de rol');
+});
+
+test('de winnaar op de rol is de hoofdprijs', () => {
+  const rol = buildReel(driePrijzen, MAIN_PRIZE_ID, seededRandom(1), hoofd);
+  const winnaars = rol.filter((item) => item.winner);
+
+  assert.equal(winnaars.length, 1);
+  assert.equal(winnaars[0].label, 'Hooftprijs');
 });

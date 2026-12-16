@@ -221,6 +221,12 @@ button { cursor: pointer; }
 .finish-overlay h1 { font-family:Georgia,serif;font-size:clamp(20px,2.4vw,30px);margin:0 0 3px;color:#fff8e9; }
 .finish-overlay p { color:#d8ac4b;font-size:clamp(13px,1.4vw,17px);font-weight:800;margin:0 0 8px;letter-spacing:.06em; }
 .finish-overlay.win h1 { text-shadow:0 0 30px rgba(216,172,75,.5); }
+/*
+ *  De hoofdprijs. Die moet opvallender zijn dan een gewone prijs: de
+ *  speler heeft precies op de doeltijd gestopt.
+ */
+.finish-overlay.main { border-color:rgba(255,215,106,.6);box-shadow:0 18px 44px rgba(0,0,0,.55), 0 0 40px rgba(216,172,75,.28); }
+.finish-overlay.main h1 { color:#ffd76a;text-shadow:0 0 34px rgba(255,215,106,.85); }
 .won-prize { color:#fff8e9!important;font-size:clamp(20px,2.6vw,32px)!important;font-weight:900!important;text-shadow:0 0 24px rgba(216,172,75,.45); }
 .primary-button {
   border:1px solid #e0c276;border-radius:8px;background:linear-gradient(135deg,#b52532,#861923);
@@ -287,6 +293,26 @@ button { cursor: pointer; }
  *  Het paneel met de prijzen.
  */
 .prize-help { font-size:12px;line-height:1.5;color:#aeb8af;margin:0 0 10px; }
+
+/*
+ *  De hoofdprijs. Die staat boven de gewone prijzen, want hij is belangrijker.
+ */
+.main-prize-panel {
+  border:1px solid rgba(216,172,75,.3);border-radius:10px;padding:12px;
+  background:rgba(216,172,75,.05);
+}
+.main-prize-panel h3 { color:#ffd76a; }
+.main-prize-name,.main-prize-chance,.main-prize-tolerance {
+  display:block;font-size:12px;color:#aeb8af;margin-bottom:8px;
+}
+.main-prize-name input {
+  display:block;width:100%;margin-top:5px;background:rgba(0,0,0,.3);
+  border:1px solid rgba(216,172,75,.22);border-radius:7px;padding:8px 10px;color:#fff8e9;
+}
+.main-prize-name input:focus { outline:none;border-color:#d8ac4b; }
+.main-prize-chance,.main-prize-tolerance { display:inline-block;width:150px;margin-right:12px; }
+.main-prize-note { display:block;font-size:11px;color:#93a198;margin-top:2px; }
+
 .prize-list { display:flex;flex-direction:column;gap:6px; }
 .prize-row { display:flex;align-items:center;gap:6px; }
 .prize-name {
@@ -305,6 +331,14 @@ button { cursor: pointer; }
 .prize-auto,.prize-remove {
   flex:0 0 auto;background:rgba(255,255,255,.05);border:1px solid rgba(216,172,75,.24);
   border-radius:7px;color:#d8ac4b;padding:8px 9px;font-size:11px;letter-spacing:.06em;
+}
+/*
+ *  De kans zoals die in het spel telt. Die is met een hoofdprijs kleiner dan
+ *  de kans die je hebt ingevuld.
+ */
+.prize-effective {
+  flex:0 0 auto;font-size:10px;color:#93a198;letter-spacing:.04em;
+  min-width:38px;text-align:right;
 }
 .prize-auto:hover { border-color:#d8ac4b; }
 .prize-remove { color:#f29aa0;font-size:15px;line-height:1;padding:8px 11px; }
@@ -330,6 +364,8 @@ button { cursor: pointer; }
 .rounds { margin:14px 0;max-height:250px;overflow:auto; }
 .rounds div { display:grid;grid-template-columns:50px 1fr 1fr 80px;align-items:center;border-bottom:1px solid rgba(255,255,255,.06);padding:9px 4px;font-size:13px; }
 .win-text { color:#d8ac4b;text-align:right; }.lose-text { color:#dd6a70;text-align:right; }
+/*  De hoofdprijs mag opvallender zijn dan een gewone prijs. */
+.main-text { color:#ffd76a;text-align:right;font-weight:900;text-shadow:0 0 16px rgba(216,172,75,.7); }
 .danger-button { width:100%;color:#f29aa0;border-color:rgba(181,37,50,.5); }
 
 @keyframes snow { to { background-position:0 380px,17px 401px; } }

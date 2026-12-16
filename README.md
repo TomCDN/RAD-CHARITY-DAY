@@ -86,6 +86,22 @@ Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal
 vakken. Die waarde wordt op het scherm geto én gebruikt voor de trekking, dus
 het scherm en het rad kunnen nooit tegen elkaar in lopen.
 
+## De hoofdprijs
+
+Stopt je **precies op de doeltijd**, dan krijg je de hoofdprijs. In Instellingen
+→ **Hoofdprijs** stel je de naam, de kans en de maximale afwijking in.
+
+De kans is een deel van de **winnende trekkingen**: bij 1% hoofdprijs gaat 1%
+van de trekkingen waarin je iets wint naar de hoofdprijs, en 99% naar de
+gewone prijzen. Die worden daardoor evenredig kleiner gemaakt: bij prijzen van
+80/15/5 wordt dat 79,2 / 14,85 / 4,95. De instellingen tonen die effectieve
+kans naast de ingevulde waarde.
+
+Het rad zelf verandert niet: dat blijft de kans op "iets winnen" uit je timing.
+
+De hoofdprijs staat ook op de rol. Wint hij die, dan zegt de popup
+**HOOFDPRIJS!** in plaats van GEFELICITEERD.
+
 ## Prijzen en de prijsrol
 
 Na een winst draait er een **woordrol** met prijsnamen langs het scherm. Die
@@ -273,7 +289,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 163 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
+npm test                 # 183 tests: backend, protocol, firmwarelogica, het rad, de prijzen en de rol
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

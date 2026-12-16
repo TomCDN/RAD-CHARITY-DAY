@@ -457,6 +457,30 @@ kans op prijs A = (kans A / totaal) × kans op "iets winnen"
 
 Met 60% winkans en prijzen van 80/20 wordt dat 48% en 12%.
 
+### De hoofdprijs
+
+De hoofdprijs is een aparte instelling: een naam, een kans en de maximale
+afwijking waarbij je hem nog wint.
+
+Stopt je binnen die afwijking van de doeltijd, dan win je de hoofdprijs. Dat
+gaat dan via het rad: de kans op "iets winnen" is zeker.
+
+De kans op de hoofdprijs is een deel van de **winnende trekkingen**. Bij 1%
+hoofdprijs gaat 1% van de trekkingen waarin je iets wint naar de hoofdprijs,
+en 99% naar de gewone prijzen. Die worden daardoor evenredig kleiner gemaakt:
+
+```
+kans op gewone prijs = (eigen kans / totaal) × (100 − kans hoofdprijs)
+```
+
+Bij prijzen van 80/15/5 en 1% hoofdprijs wordt dat 79,2 / 14,85 / 4,95.
+De instellingen tonen die effectieve kans naast de ingevulde waarde.
+
+Het rad zelf verandert niet: dat blijft de kans op "iets winnen" uit de
+timing. De hoofdprijs zit binnen die winnende trekkingen.
+
+De rol toont de hoofdprijs ook mee, net als de gewone prijzen.
+
 ### De rol
 
 De rol toont de prijsnamen. De rij bestaat uit een **aanloopblok** (alleen de

@@ -72,7 +72,14 @@ zodat de ESP32-knop op je laptop blijft werken.
 
 ## Testen zonder ESP32
 
-Druk op **Spatie** of gebruik de grote rode knop op het scherm. Zet testmodus aan via het tandwiel om specifieke tijden te simuleren en verschillende radverhoudingen te controleren.
+Druk op **Spatie**, gebruik de grote rode knop op het scherm, of **klik op het
+scherm** om te starten en te stoppen. Zet testmodus aan via het tandwiel om
+specifieke tijden te simuleren en verschillende radverhoudingen te controleren.
+
+Klikken werkt alleen op het speelveld, en alleen tijdens de wachtstand en het
+tellen. Klikken op een knop, op de instellingen of op de uitslag-popup doet
+geen andere dingen dan die knop zelf. Tijdens het tellen staat er onder de
+timer *Klik op het scherm om te stoppen*.
 
 De standaardmoeilijkheid is aangescherpt: de winkans is `max(5, 100 - 200 × afwijking)`. Daardoor is de kans 60% bij 0,20 seconde afwijking en minimaal 5% bij grote afwijkingen. De moeilijkheid blijft aanpasbaar via Instellingen.
 

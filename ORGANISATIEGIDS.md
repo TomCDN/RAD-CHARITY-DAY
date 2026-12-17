@@ -35,8 +35,16 @@ installatie staat in [INSTALLATIE.md](INSTALLATIE.md).
    gemeten, dus die is nauwkeurig.
 2. **Met de spatiebalk** — de host drukt de spatiebalk als de speler stopt. Werkt
    prima, maar dan telt de speler tegen de host in plaats van tegen de tijd.
-3. **Met de grote knop op het scherm** — je raakt het scherm aan. Handig als er
-   een touchscreen hangt.
+3. **Door op het scherm te klikken** — de host klikt met de muis op het scherm om
+   te starten en te stoppen. Handig met een touchscreen, of gewoon als de
+   spatiebalk in de weg zit.
+
+Let op: **klikken werkt alleen op het speelveld**. Klik je op een knop, op de
+instellingen of op de uitslag-popup, dan doet die knop zijn eigen ding.
+
+Tijdens het tellen staat er onder de timer *Klik op het scherm om te stoppen*.
+Dat is de aanwijzing voor de muisgebruikers; op de knop en op de spatiebalk
+heb je hem niet nodig.
 
 ### Voordat de avond begint
 
@@ -278,7 +286,8 @@ verpest het spel.
 
 ### Stap 3: het stoppen
 
-De speler drukt de knop. Het scherm stortt stil en laat zien:
+De speler drukt de knop, of de host drukt de spatiebalk, of de host klikt op
+het scherm. Het scherm stortt stil en laat zien:
 
 | Veld | Wat het betekent |
 |---|---|

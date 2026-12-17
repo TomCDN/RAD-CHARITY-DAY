@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import {
   buildWheel,
   calculateWinChance,
@@ -1202,8 +1202,41 @@ export default function App() {
       : null
   };
 
+  /*
+   *  Klikken op het scherm telt als een knopdruk.
+   *
+   *  Handig op een touchscreen of als de host met de muis werkt. De klik
+   *  moet wel op het speelveld landen: klikken op een knop of op de
+   *  instellingen hoort bij die knop, niet bij de timer.
+   *
+   *  Alleen tijdens de wachtstand en het tellen telt een klik mee. Anders
+   *  zou een tik na de uitslag de ronde zomaar resetten.
+   */
+  function handleScreenClick(event: MouseEvent<HTMLElement>) {
+    if (gameState !== 'READY' && gameState !== 'RUNNING') return;
+
+    const doel = event.target as Element;
+
+    /*  Knoppen en invoervelden regelen zichzelf af. */
+    if (doel.closest('button, a, input, select, textarea, label')) return;
+
+    /*  De popup en de instellingen hebben eigen knoppen. */
+    if (doel.closest('.modal-backdrop, .finish-overlay')) return;
+
+    handleButton();
+  }
+
+  /*
+   *  Kun je het scherm nu indrukken? Alleen tijdens de wachtstand (om te
+   *  beginnen) en tijdens het tellen (om te stoppen).
+   */
+  const schermKlikbaar = gameState === 'READY' || gameState === 'RUNNING';
+
   return (
-    <main className={`app state-${gameState.toLowerCase()} ${settings.snow ? 'snow-on' : ''}`}>
+    <main
+      className={`app state-${gameState.toLowerCase()} ${settings.snow ? 'snow-on' : ''} ${schermKlikbaar ? 'clickable' : ''}`}
+      onClick={handleScreenClick}
+    >
       {settings.snow && <SnowLayer />}
       {settings.lights && (
         <div className="lights" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</div>
@@ -1261,6 +1294,13 @@ export default function App() {
               <p>Tel in je hoofd tot exact</p>
               <h1>{settings.target.toFixed(2).replace('.', ',')} seconden</h1>
             </div>
+          )}
+          {gameState === 'RUNNING' && (
+            /*
+             *  De aanwijzing dat je het scherm kunt indrukken. Zonder die
+             *  weet een speler met de muis niet wat hij moet doen.
+             */
+            <p className="click-hint">Klik op het scherm om te stoppen</p>
           )}
           {(gameState === 'RESULT' || gameState === 'SPINNING') && measured !== null && (
             <div className="result-card">
@@ -1397,7 +1437,10 @@ export default function App() {
           {kidsModeQueued && <strong className="kids-badge">KINDERMODUS (VOLGENDE RONDE)</strong>}
         </span>
         <span>SPI J {rounds.length + 1}</span>
-        <span>{backendBereikbaar ? 'SPATIE = FYSIEKE KNOP' : 'SPATIE = KNOP'}</span>
+        <span>
+          {backendBereikbaar ? 'SPATIE = FYSIEKE KNOP' : 'SPATIE = KNOP'}
+          {' · KLIK OP HET SCHERM'}
+        </span>
       </footer>
 
       {settingsOpen && (

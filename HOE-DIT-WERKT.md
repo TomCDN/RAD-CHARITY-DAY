@@ -296,6 +296,50 @@ De `useRef` wordt bij elke render bijgewerkt, maar de WebSocket-handler
 gebruikt altijd de **actuele** versie. Dit was de echte bug in het spel:
 "hij verbindt wel maar doet niets".
 
+### Drie manieren om te stoppen
+
+De speler kan de tijd op drie manieren stoppen: met de ESP32-knop, met de
+spatiebalk en met een klik op het scherm. Alle drie roepen dezelfde
+`handleButton` aan.
+
+De klik zit op het `<main>`-element, met een `onClick`. Die handler is
+bewust selectief:
+
+```tsx
+function handleScreenClick(event: MouseEvent<HTMLElement>) {
+  if (gameState !== 'READY' && gameState !== 'RUNNING') return;
+
+  const doel = event.target as Element;
+
+  /*  Knoppen en invoervelden regelen zichzelf af. */
+  if (doel.closest('button, a, input, select, textarea, label')) return;
+
+  /*  De popup en de instellingen hebben eigen knoppen. */
+  if (doel.closest('.modal-backdrop, .finish-overlay')) return;
+
+  handleButton();
+}
+```
+
+Drie voorwaarden, en ze zijn alle drie nodig:
+
+1. **Alleen in READY en RUNNING.** In de andere staten doet `handleButton`
+   niets zinvoligs, maar de klik zou de ronde alsnog resetten. Dat zou
+   een onverwacht tik na de uitslag opleveren.
+2. **Geen knoppen en invoervelden.** De knop *OPNIEUW SPELEN* en de
+   instellingen hebben hun eigen klikhandlers. Zonder deze uitzondering zou
+   een klik op zo'n knop de handler twee keer aanroepen: één keer voor de
+   knop en één keer voor het scherm.
+3. **Geen popup of instellingen.** Zelfde reden: die hebben eigen knoppen
+   en een eigen achtergrond die de hele scherm bedekt.
+
+De `actionLockRef` in `handleButton` vangt snelle dubbelklikken op: die
+blokkeert 200 milliseconden. Zo telt een dubbele klik één keer.
+
+Tijdens het tellen staat er onder de timer de tekst *Klik op het scherm om te
+stoppen*. Die is er voor de muisgebruikers; wie de knop of de spatiebalk
+gebruikt, heeft hem niet nodig.
+
 ---
 
 ## 8b. Het rad en de trekking

@@ -299,14 +299,18 @@ gaat.
 
 ## 8. Het spel spelen
 
-1. Druk op de fysieke knop of op Spatie.
+1. Druk op de fysieke knop, op Spatie, of klik op het scherm.
 2. Timer start.
 3. Tel in je hoofd tot exact de ingestelde doeltijd.
-4. Druk opnieuw.
+4. Druk opnieuw, of klik opnieuw op het scherm.
 5. Het resultaat toont tijd, afwijking en winkans.
 6. Het rad draait naar de vooraf bepaalde trekking.
 7. Zie daarna de PRIJS- of JAMMER-uitslag.
 8. Kies **OPNIEUW SPELEN**.
+
+Klikken op het scherm werkt tijdens de wachtstand (om te starten) en tijdens het
+tellen (om te stoppen). Klikken op een knop, op de instellingen of op de
+uitslag-popup doet geen andere dingen dan die knop zelf.
 
 ## 9. Instellingen
 

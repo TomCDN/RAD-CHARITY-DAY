@@ -78,6 +78,16 @@ button { cursor: pointer; }
 .instruction h1 { margin:0 0 8px; font-family:Georgia, serif; font-size:clamp(25px,2.4vw,42px); }
 .instruction p { margin:0; color:#cbd2c6; font-size:clamp(15px,1.3vw,20px); }
 .instruction.pulse h1 { color:#d8ac4b; }
+
+/*
+ *  Het scherm is indrukbaar tijdens het tellen. De aanwijzing zegt dat.
+ */
+.app.clickable { cursor:pointer; }
+.click-hint {
+  margin:0;color:#93a198;font-size:13px;letter-spacing:.08em;
+  animation:clickHint 2.4s ease-in-out infinite;
+}
+@keyframes clickHint { 0%,100% { opacity:.45; } 50% { opacity:1; } }
 .result-card {
   display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
   background:rgba(255,255,255,.05); border:1px solid rgba(216,172,75,.18);
@@ -506,6 +516,8 @@ button { cursor: pointer; }
   /*  De sneeuw valt trager en zwaait veel minder uit. */
   .snow-flake { animation-duration:60s!important; }
   .snow-flake::before { animation-duration:14s!important; }
+  /*  De aanwijzing knippert niet. */
+  .click-hint { animation:none;opacity:.8; }
 }
 
 @media (max-width:900px) {

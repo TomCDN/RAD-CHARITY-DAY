@@ -303,6 +303,13 @@ type Settings = {
   lights: boolean;
   /*  Zet de uitlegteksten op het scherm uit? */
   instructions: boolean;
+  /*
+   *  De kleinste kans aan PRIJS-vakken die het rad mag hebben, in procenten.
+   *
+   *  Tel je verkeerd, dan heeft het rad alsnog deze kans. Zo blijft er ook
+   *  bij slecht tellen iets te winnen.
+   */
+  minimumPrizePercent: number;
 };
 type Round = {
   number: number;
@@ -332,7 +339,8 @@ const defaultSettings: Settings = {
   kidsMode: DEFAULT_KIDS_MODE,
   confetti: true,
   lights: true,
-  instructions: true
+  instructions: true,
+  minimumPrizePercent: 0
 };
 
 function readSettings(): Settings {
@@ -967,7 +975,8 @@ export default function App() {
       const mainChance = hoofdPrijs ? 0 : mainPrizeChance(mainPrize);
       const wheel = buildWheel({
         prizePercent: exactChance,
-        pocketCount: settings.pocketCount
+        pocketCount: settings.pocketCount,
+        minimumPrizePercent: settings.minimumPrizePercent
       });
       const displayChance = Math.round(wheel.actualChance);
 
@@ -1161,7 +1170,8 @@ export default function App() {
     const mainChance = hoofdPrijs ? 0 : mainPrizeChance(mainPrize);
     const wheel = buildWheel({
       prizePercent: Math.min(100, exactChance + mainChance),
-      pocketCount: settings.pocketCount
+      pocketCount: settings.pocketCount,
+      minimumPrizePercent: settings.minimumPrizePercent
     });
     setChance(Math.round(wheel.actualChance));
     setWheel(wheel);
@@ -1257,6 +1267,15 @@ export default function App() {
               <div><small>JOUW TIJD</small><strong>{measured.toFixed(2).replace('.', ',')} sec</strong></div>
               <div><small>AFWIJKING</small><strong>{Math.abs(measured - settings.target).toFixed(2).replace('.', ',')} sec</strong></div>
               <div><small>WINKANS</small><strong>{chance}%</strong></div>
+              {wheel.raisedToMinimum && (
+                /*
+                 *  Het minimum heeft het rad opgekleurd. Zonder dit lijkt het
+                 *  alsof de timing meer kans gaf dan hij echt gaf.
+                 */
+                <p className="result-note">
+                  Het rad heeft minimaal {Math.round(settings.minimumPrizePercent)}% PRIJS-vakken.
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -1398,6 +1417,15 @@ export default function App() {
               <input type="range" min={MIN_POCKET_COUNT} max={MAX_POCKET_COUNT} step="1" value={settings.pocketCount}
                 onChange={(event) => setSettings({ ...settings, pocketCount: Number(event.target.value) })} />
               <small>{settings.pocketCount} vakken, afwisselend PRIJS en JAMMER</small>
+            </label>
+            <label>Minimale kans PRIJS op het rad
+              <input type="range" min="0" max="100" step="5" value={settings.minimumPrizePercent}
+                onChange={(event) => setSettings({ ...settings, minimumPrizePercent: Number(event.target.value) })} />
+              <small>
+                {settings.minimumPrizePercent === 0
+                  ? 'Geen minimum: het rad volgt je timing helemaal.'
+                  : `Het rad heeft altijd minstens ${settings.minimumPrizePercent}% PRIJS-vakken, ook bij slecht tellen.`}
+              </small>
             </label>
             <label>Animatieduur rad
               <input type="range" min="2" max="8" step="0.5" value={settings.spinDuration}

@@ -78,6 +78,13 @@ export type Wheel = {
    *  toont deze kans en de trekking gebruikt dezelfde waarde.
    */
   actualChance: number;
+  /*
+   *  Heeft het minimum een rol gespeeld? Dan stond het rad op meer PRIJS-
+   *  vakken dan de winkans uit de timing vroeg. Dat is nuttig om te weten:
+   *  zonder dit verschil te tonen lijkt het alsof het spel je een kans
+   *  gaf die je niet verdiende.
+   */
+  raisedToMinimum: boolean;
 };
 
 export type SpinPlan = {
@@ -150,9 +157,23 @@ export function pickEasing(random: RandomSource = defaultRandom): EasingCurve {
 export function buildWheel(options: {
   prizePercent: number;
   pocketCount?: number;
+  /*
+   *  De kleinste kans aan PRIJS-vakken die het rad mag hebben, in procenten.
+   *
+   *  Tel je verkeerd, dan vraagt de timing om weinig PRIJS-vakken. Met dit
+   *  minimum krijgt het rad er alsnog meer. Zo blijft er ook bij slecht
+   *  tellen iets te winnen.
+   */
+  minimumPrizePercent?: number;
 }): Wheel {
   const total = clamp(Math.round(options.pocketCount ?? DEFAULT_POCKET_COUNT), MIN_POCKET_COUNT, MAX_POCKET_COUNT);
   const prizePercent = clamp(options.prizePercent, 0, MAX_WIN_CHANCE);
+
+  /*
+   *  Het minimum wordt begrensd op het aantal vakken dat het rad heeft.
+   *  Vraag je meer dan 100%, dan kan het rad dat niet waarmaken.
+   */
+  const minimumPercent = clamp(options.minimumPrizePercent ?? 0, 0, MAX_WIN_CHANCE);
 
   /*  Het aantal vakken van elke soort. */
   let prizeCount = Math.round((total * prizePercent) / 100);
@@ -174,6 +195,18 @@ export function buildWheel(options: {
   } else {
     prizeCount = 0;
     jammerCount = total;
+  }
+
+  /*
+   *  Het minimum: het rad krijgt minstens zoveel PRIJS-vakken als het
+   *  minimum vraagt.
+   */
+  const minimumCount = Math.round((total * minimumPercent) / 100);
+  let raisedToMinimum = false;
+  if (minimumCount > prizeCount) {
+    prizeCount = minimumCount;
+    jammerCount = total - prizeCount;
+    raisedToMinimum = true;
   }
 
   const actualChance = (prizeCount / total) * 100;
@@ -219,7 +252,8 @@ export function buildWheel(options: {
     pockets,
     prizeCount,
     jammerCount,
-    actualChance
+    actualChance,
+    raisedToMinimum
   };
 }
 

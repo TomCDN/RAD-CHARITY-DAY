@@ -90,6 +90,19 @@ Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal
 vakken. Die waarde wordt op het scherm geto én gebruikt voor de trekking, dus
 het scherm en het rad kunnen nooit tegen elkaar in lopen.
 
+### Een minimale kans op het rad
+
+Standaard volgt het rad je timing helemaal: tel je goed, dan veel PRIJS-vakken,
+tel je verkeerd, dan nauwelijks. In Instellingen kun je een **vloer** zetten.
+Bij een minimum van 40% heeft het rad altijd minstens 40% PRIJS-vakken, ook
+bij twee seconden afwijking.
+
+Het scherm blijft daar eerlijk in: als het minimum het rad heeft opgekleurd,
+staat er onder je kans *"Het rad heeft minimaal 40% PRIJS-vakken."* Is je kans
+hoger dan het minimum, dan staat er niets extra's.
+
+Het minimum verandert hoe vaak je wint, niet welke prijs je wint.
+
 ## De kindermodus
 
 Druk op **K** en de volgende ronde wordt een kinderronde: makkelijker tellen en
@@ -354,7 +367,7 @@ telt niet als "vreemde firmware".
 ## Tests
 
 ```powershell
-npm test                 # 232 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol, de kindermodus en de sneeuw
+npm test                 # 241 tests: backend, protocol, firmwarelogica, het rad, de prijzen, de rol, de kindermodus en de sneeuw
 npm run test:firmware    # alleen de firmwarelogica
 npm run test:firmware:build  # compileert de .ino voor Arduino ESP32 core 2.x én 3.x
 ```

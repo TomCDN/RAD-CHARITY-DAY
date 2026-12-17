@@ -340,6 +340,40 @@ De verdeling gebeurt in `buildWheel`:
    de andere soort ertussen: zo wisselen PRIJS en JAMMER elkaar af.
 3. Elk vak krijgt zijn eigen label, passend geschaald en gedraaid.
 
+### De minimale kans op het rad
+
+Standaard volgt het rad de timing helemaal. Met de instelling *Minimale kans
+PRIJS op het rad* leg je een vloer in: het rad krijgt dan minstens zoveel
+PRIJS-vakken als je opgeeft, ook als de timing om minder vraagt.
+
+Dat gebeurt ná het bepalen van het aantal vakken uit de winkans:
+
+```ts
+const minimumCount = Math.round((total * minimumPercent) / 100);
+if (minimumCount > prizeCount) {
+  prizeCount = minimumCount;
+  jammerCount = total - prizeCount;
+  raisedToMinimum = true;
+}
+```
+
+Een minimum van 40% op een rad van 20 vakken levert dus 8 PRIJS-vakken op,
+ongeacht de afwijking. Is de kans uit de timing hoger, dan verandert er niets.
+
+De vlag `raisedToMinimum` gaat met het rad mee. Het scherm gebruikt die om te
+zeggen dat het minimum heeft gespeeld:
+
+```
+Het rad heeft minimaal 40% PRIJS-vakken.
+```
+
+Dat is belangrijk voor de eerlijkheid van het spel. Zonder die regel lijkt het
+alsof de timing meer kans gaf dan hij werkelijk gaf. Met de regel weet
+iedereen dat de kans door de vloer komt.
+
+Het minimum verandert niets aan de kansen bij de prijzen: die bepalen nog
+steeds welke prijs je wint, alleen hoe vaak je wint verandert.
+
 ### De winkans
 
 ```ts

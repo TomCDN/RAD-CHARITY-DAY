@@ -317,6 +317,7 @@ In het tandwiel kun je aanpassen:
 - Radanimatieduur
 - Animatieduur prijsrol
 - Aantal vakken op het rad
+- Minimale kans PRIJS op het rad
 - Prijzen
 - Sneeuw
 - Geluid
@@ -343,6 +344,8 @@ Met de standaardinstelling is de kans 60% bij 0,20 seconde afwijking en minimaal
 **Aantal vakken op het rad** bepaalt hoeveel vakjes het rad heeft (8 tot en met 20, standaard 20). Elk vak is een eigen wig met één kleur en één eigen label, net als op een naamrad; PRIJS en JAMMER wisselen elkaar af. Het maximum van 20 is nodig, want één PRIJS-vak op 20 vakken is precies 5% — de laagste kans die het spel kent.
 
 Het rad bepaalt de kans: het aantal PRIJS-vakken gedeeld door het totale aantal vakken. Die waarde wordt op het scherm getoond én gebruikt voor de trekking, dus het scherm en het rad kunnen nooit tegen elkaar in lopen.
+
+**Minimale kans PRIJS op het rad** legt een vloer in het rad. Standaard staat die op 0%: het rad volgt je timing helemaal. Zet je die op 40%, dan heeft het rad altijd minstens 40% PRIJS-vakken, ook als je twee seconden uit telt. Het scherm zegt het eerlijk: als het minimum het rad heeft opgekleurd, staat er onder je kans *"Het rad heeft minimaal 40% PRIJS-vakken."*
 
 ### Prijzen instellen
 

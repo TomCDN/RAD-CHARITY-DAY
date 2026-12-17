@@ -107,7 +107,30 @@ Het maximum is 20, en dat is bewust: bij 20 vakken is één PRIJS-vak precies 5%
 en dat is de laagste kans die het spel kent. Met meer vakken zou het rad een
 lagere kans tonen dan het spel toch kan geven — dan zou het scherm liegen.
 
-### 4. De prijzen
+### 4. De minimale kans PRIJS op het rad
+
+Standaard 0%: het rad volgt je timing helemaal. Tel je precies goed, dan
+heeft het rad veel PRIJS-vakken; tel je verkeerd, dan nauwelijks.
+
+Met deze schuifbalk leg je een **vloer** in. Zet je die op 40%, dan heeft het
+rad altijd minstens 40% PRIJS-vakken, ook als je twee seconden uit telt.
+
+| Minimum | Wanneer het handig is |
+|---|---|
+| 0% | het standaard: je prestatie bepaalt alles |
+| 10 – 20% | voor een avond met veel beginnende tellers |
+| 30 – 40% | voor kinderen of voor een heel milde avond |
+| 50% of meer | het spel is dan vooral een kansspel |
+
+**Het scherm vertelt het eerlijk.** Als het minimum het rad heeft opgekleurd,
+staat er onder je kans: *"Het rad heeft minimaal 40% PRIJS-vakken."* Zo weet
+iedereen dat de kans niet uit de timing kwam. Is je kans hoger dan het
+minimum, dan staat er niets extra's.
+
+Let op het effect op het spel: het minimum verandert hoe vaak je wint, niet
+welke prijs je wint. De kansen bij de prijzen blijven hetzelfde.
+
+### 5. De prijzen
 
 Hier staat wat er op het rad komt. Vul de naam in en de kans.
 
@@ -130,7 +153,7 @@ restje, zodat het totaal altijd precies 100% is.
 - Houd het aantal prijzen tussen de drie en vijf. Met acht prijzen wordt de rol
   onoverzichtelijk.
 
-### 5. De hoofdprijs
+### 6. De hoofdprijs
 
 Stopt iemand precies op de doeltijd, dan krijgt diegene de hoofdprijs.
 
@@ -167,7 +190,7 @@ hoofdprijs aanzetten en de gewone prijzen gewoon laten staan. De hoofdprijs
 wint altijd als je binnen de afwijking stopt — het rad komt dan niet eens aan
 de beurt.
 
-### 6. De kindermodus
+### 7. De kindermodus
 
 Voor kinderen is het spel met de standaardinstellingen oneerlijk: bij een
 halve seconde afwijking heb je nog maar 5% kans, en een kind dat net begon
@@ -188,7 +211,7 @@ kinderronde; daarna is het spel weer normaal.
 De standaardprijzen in de kindermodus staan op *auto*: alle drie krijgen 33,3%.
 Wil je dat een kind vaker een sticker krijgt, zet die dan op *vast*.
 
-### 7. Animaties en effecten
+### 8. Animaties en effecten
 
 | Instelling | Standaard | Advies |
 |---|---|---|
@@ -214,7 +237,7 @@ schuift. Dat is het moment waarop iedereen ziet welke prijzen er in het
 spel zitten. Zet deze niet te kort: bij 10 seconden is er net genoeg tijd
 om de namen te lezen.
 
-### 8. Testmodus
+### 9. Testmodus
 
 Zet testmodus aan als je het spel even wilt doortesten zonder echte
 spelers. Onderaan de instellingen verschijnt dan een veld *Simuleer tijd*: vul
@@ -349,6 +372,7 @@ tien rondes zijn dat al een paar minuten extra wachten.
 | Doeltijd in seconden | 1 – 60 | 10 | het getal dat iedereen telt |
 | Kansverlaging per seconde afwijking | 1 – 300 | 200 | hoeveel kans je per seconde afwijking verliest |
 | Aantal vakken | 8 – 20 | 20 | hoe grof het rad is |
+| Minimale kans PRIJS op het rad | 0 – 100 % | 0 % | de vloer: altijd minstens zoveel PRIJS-vakken |
 | Animatieduur rad | 2 – 8 s | 4,5 s | hoe lang het rad draait ná het stoppen |
 | Animatieduur prijsrol | 5 – 30 s | 10 s | hoe lang de rol met prijsnamen duurt |
 | Sneeuwanimatie | aan/uit | aan | de sneeuw op de achtergrond |
@@ -375,6 +399,11 @@ Sinterklaas, alle drie met een gelijke kans.
 De kans op winnen is simpel: hoe nauwkeuriger je stopt, hoe groter de kans.
 Met de standaardinstelling (200) verloor je 2% kans per seconde afwijking, en
 het minimum is 5%.
+
+> **Let op:** de tabellen hieronder tonen de kans uit je timing. Staat er een
+> minimale kans PRIJS op het rad, dan geldt die als vloer: de kans op het
+> scherm is dan nooit lager dan dat minimum. De schermregel
+> *"Het rad heeft minimaal X% PRIJS-vakken"* vertelt je wanneer dat gebeurde.
 
 ### Volwassenen, kansverlaging 200
 

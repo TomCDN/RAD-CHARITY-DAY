@@ -88,6 +88,15 @@ button { cursor: pointer; }
 .result-card small { color:#b9c1b4;font-size:11px;letter-spacing:.12em; }
 .result-card strong { color:#d8ac4b;font-size:clamp(15px,1.5vw,23px); }
 
+/*
+ *  De regel die uitlegt dat het minimum het rad heeft opgekleurd.
+ */
+.result-note {
+  grid-column:1/-1;margin:6px 0 0;padding-top:8px;
+  border-top:1px solid rgba(216,172,75,.14);
+  color:#93a198;font-size:12px;text-align:center;
+}
+
 .wheel-stage {
   width:min(54vh, 580px);
   aspect-ratio:1;

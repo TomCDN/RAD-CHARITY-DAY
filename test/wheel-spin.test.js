@@ -164,6 +164,81 @@ test('PRIJS en JAMMER wisselen elkaar zo veel mogelijk af', () => {
   assert.ok(omslagen >= 10, `te weinig afwisseling: ${omslagen}`);
 });
 
+/*
+ *  De minimale kans aan PRIJS-vakken.
+ */
+
+test('zonder minimum volgt het rad de timing', () => {
+  const wheel = buildWheel({ prizePercent: 10, pocketCount: 20 });
+
+  assert.equal(wheel.prizeCount, 2);
+  assert.equal(wheel.actualChance, 10);
+  assert.equal(wheel.raisedToMinimum, false);
+});
+
+test('het minimum zet het rad op minstens zoveel prijsvakken', () => {
+  const wheel = buildWheel({ prizePercent: 5, pocketCount: 20, minimumPrizePercent: 30 });
+
+  assert.equal(wheel.prizeCount, 6);
+  assert.equal(wheel.actualChance, 30);
+  assert.equal(wheel.raisedToMinimum, true);
+});
+
+test('het minimum geldt ook bij nul procent kans', () => {
+  const wheel = buildWheel({ prizePercent: 0, pocketCount: 20, minimumPrizePercent: 25 });
+
+  assert.equal(wheel.prizeCount, 5);
+  assert.equal(wheel.actualChance, 25);
+  assert.equal(wheel.raisedToMinimum, true);
+});
+
+test('een kans boven het minimum blijft onveranderd', () => {
+  const wheel = buildWheel({ prizePercent: 60, pocketCount: 20, minimumPrizePercent: 30 });
+
+  assert.equal(wheel.prizeCount, 12);
+  assert.equal(wheel.actualChance, 60);
+  assert.equal(wheel.raisedToMinimum, false);
+});
+
+test('het minimum geldt voor elk aantal vakken', () => {
+  for (const pocketCount of [MIN_POCKET_COUNT, 12, 16, MAX_POCKET_COUNT]) {
+    const wheel = buildWheel({ prizePercent: 0, pocketCount, minimumPrizePercent: 50 });
+    assert.ok(
+      wheel.actualChance >= 50,
+      `minimum niet gehaald bij ${pocketCount} vakken: ${wheel.actualChance}`
+    );
+  }
+});
+
+test('het aantal vakken klopt nog steeds met het minimum', () => {
+  const wheel = buildWheel({ prizePercent: 5, pocketCount: 20, minimumPrizePercent: 30 });
+
+  assert.equal(wheel.prizeCount + wheel.jammerCount, wheel.pockets.length);
+  assert.equal(wheel.pockets.length, 20);
+});
+
+test('het minimum overschrijdt de kans nooit', () => {
+  const wheel = buildWheel({ prizePercent: 80, pocketCount: 20, minimumPrizePercent: 30 });
+
+  assert.equal(wheel.prizeCount, 16);
+  assert.equal(wheel.actualChance, 80);
+});
+
+test('een minimum boven honderd procent is onmogelijk', () => {
+  const wheel = buildWheel({ prizePercent: 50, pocketCount: 20, minimumPrizePercent: 500 });
+
+  assert.equal(wheel.actualChance, 100);
+  assert.equal(wheel.prizeCount, 20);
+});
+
+test('een minimum van honderd procent maakt het rad altijd prijs', () => {
+  const wheel = buildWheel({ prizePercent: 0, pocketCount: 20, minimumPrizePercent: 100 });
+
+  assert.equal(wheel.prizeCount, 20);
+  assert.equal(wheel.jammerCount, 0);
+  assert.equal(wheel.actualChance, 100);
+});
+
 test('de landing valt altijd in een vak van de juiste soort', () => {
   for (let seed = 1; seed <= 200; seed += 1) {
     const random = seededRandom(seed);
